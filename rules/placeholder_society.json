@@ -1,0 +1,15 @@
+{
+  "society": "PLACEHOLDER (replace with the real society, e.g. CDA)",
+  "units": "feet",
+  "verified": false,
+  "categories": {
+    "residential_demo": {
+      "max_floors": 2,
+      "floor_rules": {
+        "floor_2": { "max_rooms": 1 }
+      },
+      "setbacks": { "front": 10, "rear": 5, "left": 3, "right": 3 },
+      "source": "DEMO VALUES ONLY. Replace with figures and clause numbers from the official bylaws."
+    }
+  }
+}
