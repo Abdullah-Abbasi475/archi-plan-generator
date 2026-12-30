@@ -6,7 +6,8 @@ from shapely.geometry import Polygon, box
 
 from engine.geometry import check_number
 
-ROOM_KINDS = ("habitable", "kitchen", "bathroom", "other")
+ROOM_KINDS = ("habitable", "kitchen", "bathroom", "stairs", "air_well", "porch", "other")
+OPENING_KINDS = ("door", "window", "open")        # "open" is a gap with no door in it
 STOREYS = ("ground", "first", "second", "third")  # what counts towards the storey limit
 MUMTY = "mumty"                                   # stair tower on the roof; not a storey
 
@@ -33,7 +34,10 @@ class Rect:
 
 @dataclass(frozen=True)
 class Room:
-    """kind is one of ROOM_KINDS. Bedrooms, lounges and drawing rooms are 'habitable'."""
+    """kind is one of ROOM_KINDS. Bedrooms, lounges and drawing rooms are 'habitable'.
+
+    rect is the clear space between the walls. An 'air_well' is open to the sky.
+    """
 
     name: str
     kind: str
@@ -47,6 +51,29 @@ class Room:
 
 
 @dataclass(frozen=True)
+class Opening:
+    """A door, window or gap: a straight line along the middle of a wall."""
+
+    kind: str
+    x1: float
+    y1: float
+    x2: float
+    y2: float
+
+    def __post_init__(self):
+        if self.kind not in OPENING_KINDS:
+            raise ValueError(f"Opening kind must be one of {', '.join(OPENING_KINDS)}, got {self.kind!r}")
+        for name in ("x1", "y1", "x2", "y2"):
+            check_number(name, getattr(self, name))
+        if (self.x1 == self.x2) == (self.y1 == self.y2):
+            raise ValueError("An opening must be a horizontal or vertical line")
+
+    @property
+    def horizontal(self) -> bool:
+        return self.y1 == self.y2
+
+
+@dataclass(frozen=True)
 class Floor:
     """level is 'ground', 'first', 'second', 'third' or 'mumty'."""
 
@@ -54,6 +81,7 @@ class Floor:
     outline: Rect
     height: float  # floor to floor, feet
     rooms: list[Room] = field(default_factory=list)
+    openings: list[Opening] = field(default_factory=list)
 
     def __post_init__(self):
         if self.level not in STOREYS + (MUMTY,):

@@ -5,9 +5,27 @@ import pytest
 from engine.checker import check_plan
 from engine.plan import Floor, Plan, Rect, Room
 from engine.rules import load_rules
-from run_demo import sample_plan
 
 CDA = load_rules("cda_islamabad.json")
+
+
+def sample_plan() -> Plan:
+    """A small hand-made plan for a 35 x 70 ft plot."""
+    block = Rect(0, 10, 35, 52)
+    ground = [Room("Lounge", "habitable", Rect(0, 10, 20, 18)),
+              Room("Kitchen", "kitchen", Rect(20, 10, 15, 10)),
+              Room("Bedroom 1", "habitable", Rect(0, 28, 14, 14)),
+              Room("Bathroom 1", "bathroom", Rect(14, 28, 6, 8))]
+    first = [Room("Bedroom 2", "habitable", Rect(0, 10, 14, 14)),
+             Room("Bathroom 2", "bathroom", Rect(14, 10, 6, 8))]
+    roof = [Room("Roof room", "habitable", Rect(0, 30, 12, 12), height=9)]
+    return Plan(35, 70, plinth=2, porch_area=180, floors=[
+        Floor("ground", block, 11, ground),
+        Floor("first", block, 11, first),
+        Floor("mumty", Rect(0, 30, 17, 25), 10, roof),
+    ])
+
+
 GOOD = sample_plan()
 GROUND, FIRST, MUMTY = GOOD.floors
 
@@ -54,8 +72,11 @@ def test_height_limits():
 
 def test_mumty_limits():
     # Limit: one third of 35 x 52 = 606.67 sq ft.
-    assert failures(with_floors(GROUND, FIRST, replace(MUMTY, outline=Rect(0, 30, 20, 30.3)))) == []
-    assert failures(with_floors(GROUND, FIRST, replace(MUMTY, outline=Rect(0, 30, 20, 30.4)))) == ["Mumty area"]
+    assert failures(with_floors(GROUND, FIRST, replace(MUMTY, outline=Rect(0, 20, 17, 35.6)))) == []
+    assert failures(with_floors(GROUND, FIRST, replace(MUMTY, outline=Rect(0, 20, 17, 35.7)))) == ["Mumty area"]
+    # Clause 2.4.1: at most half the width of a terraced house, here 17.5 ft.
+    assert failures(with_floors(GROUND, FIRST, replace(MUMTY, outline=Rect(0, 30, 17.5, 25)))) == []
+    assert failures(with_floors(GROUND, FIRST, replace(MUMTY, outline=Rect(0, 30, 17.6, 25)))) == ["Mumty width"]
     assert failures(with_floors(GROUND, FIRST, replace(MUMTY, height=10.5))) == ["Mumty height"]
 
 
