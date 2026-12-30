@@ -5,7 +5,7 @@ import pytest
 from engine.checker import check_plan
 from engine.design_check import check_design
 from engine.drawing import draw_plan, feet_inches
-from engine.layout import LayoutError, RoomList, generate_house
+from engine.layout import STYLES, LayoutError, RoomList, generate_house
 from engine.plan import Opening, Rect, Room
 from engine.rules import RulesError, load_rules
 
@@ -28,36 +28,51 @@ def design_problems(plan):
 
 
 @pytest.mark.parametrize("side_1", ["left", "right"])
+@pytest.mark.parametrize("style", STYLES)
 @pytest.mark.parametrize("bedrooms", [3, 4])
 @pytest.mark.parametrize("width, depth, house_type", PLOTS)
-def test_generated_houses_pass_every_check(width, depth, house_type, bedrooms, side_1):
-    plan = generate_house(width, depth, CDA, house_type, side_1, RoomList(bedrooms))
+def test_generated_houses_pass_every_check(width, depth, house_type, bedrooms, style, side_1):
+    plan = generate_house(width, depth, CDA, house_type, side_1, RoomList(bedrooms, style))
     assert problems(plan, house_type, side_1) == []
 
 
-def test_every_plot_in_steps_is_either_good_or_clearly_refused():
+@pytest.mark.parametrize("bedrooms", [3, 4])
+@pytest.mark.parametrize("style", STYLES)
+def test_every_plot_in_steps_is_either_good_or_clearly_refused(style, bedrooms):
     built = 0
     for width in range(20, 61, 1):
         for depth in range(40, 121, 4):
             for house_type in ("terraced", "semi_detached", "detached"):
                 try:
-                    plan = generate_house(width, depth, CDA, house_type)
-                except (RulesError, LayoutError):
+                    plan = generate_house(width, depth, CDA, house_type, wanted=RoomList(bedrooms, style))
+                except RulesError:
+                    continue
+                except LayoutError as error:
+                    assert "needs at least" in str(error), (width, depth, house_type)
                     continue
                 built += 1
                 assert problems(plan, house_type) == [], (width, depth, house_type)
     assert built > 100
 
 
-def test_the_house_has_the_rooms_asked_for():
-    def names(wanted):
-        return [r.name for f in generate_house(35, 70, CDA, wanted=wanted).floors for r in f.rooms]
-    three = names(RoomList())
-    for name in ("Car porch", "Drawing and dining", "Family lounge", "Kitchen", "Stairs", "Bedroom 3", "Study"):
-        assert name in three
-    assert sum(n.startswith("Bathroom") for n in three) == 3
-    assert "Prayer room" in names(RoomList(spare_room="Prayer room"))
-    assert "Bedroom 4" in names(RoomList(bedrooms=4))
+def rooms_on(wanted, floor):
+    return [r.name for r in generate_house(35, 70, CDA, wanted=wanted).floors[floor].rooms]
+
+
+def test_typical_style_is_the_default_and_has_the_rooms_asked_for():
+    ground, first = rooms_on(RoomList(), 0), rooms_on(RoomList(), 1)
+    assert {"Car porch", "Drawing room", "Family lounge", "Kitchen", "Bedroom 1", "Bathroom 1"} <= set(ground)
+    assert {"Bedroom 2", "Bathroom 2", "Bedroom 3", "Bathroom 3", "TV lounge", "Dining room"} <= set(first)
+    four = rooms_on(RoomList(bedrooms=4), 1)
+    assert {"Bedroom 4", "Bathroom 4", "TV lounge and dining"} <= set(four)
+
+
+def test_bedrooms_can_all_stay_upstairs():
+    style = "bedrooms_upstairs"
+    assert not any("Bedroom" in name for name in rooms_on(RoomList(style=style), 0))
+    assert {"Bedroom 1", "Bedroom 2", "Bedroom 3", "Study"} <= set(rooms_on(RoomList(style=style), 1))
+    assert "Prayer room" in rooms_on(RoomList(style=style, spare_room="Prayer room"), 1)
+    assert "Bedroom 4" in rooms_on(RoomList(bedrooms=4, style=style), 1)
 
 
 def test_only_a_detached_porch_is_open_at_the_side():
@@ -73,6 +88,8 @@ def test_impossible_requests_are_explained():
         generate_house(25, 50, CDA)
     with pytest.raises(LayoutError, match="3 or 4 bedrooms"):
         RoomList(bedrooms=9)
+    with pytest.raises(LayoutError, match="Unknown style"):
+        RoomList(style="castle")
 
 
 # The checks must also catch bad plans, so break a good one on purpose.
@@ -86,7 +103,7 @@ def with_first(**change):
 
 def test_missing_windows_and_doors_are_caught():
     no_windows = with_first(openings=[o for o in FIRST.openings if o.kind != "window"])
-    assert "Daylight in Bedroom 1, first" in design_problems(no_windows)
+    assert "Daylight in Bedroom 2, first" in design_problems(no_windows)
     no_doors = with_first(openings=[o for o in FIRST.openings if o.kind != "door"])
     assert design_problems(no_doors) == ["Doors, first"]
 
@@ -98,8 +115,8 @@ def test_window_onto_the_neighbour_is_caught():
 
 
 def test_bedroom_lit_only_by_the_air_well_is_caught():
-    rooms = [replace(r, kind="habitable") if r.name == "Bathroom 1" else r for r in FIRST.rooms]
-    assert design_problems(with_first(rooms=rooms)) == ["Daylight in Bathroom 1, first"]
+    rooms = [replace(r, kind="habitable") if r.name == "Bathroom 2" else r for r in FIRST.rooms]
+    assert design_problems(with_first(rooms=rooms)) == ["Daylight in Bathroom 2, first"]
 
 
 def test_stairs_that_move_between_floors_are_caught():

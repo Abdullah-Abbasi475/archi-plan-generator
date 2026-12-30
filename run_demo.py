@@ -10,7 +10,7 @@ RULES_FILE = "cda_islamabad.json"
 PLOT_WIDTH = 35    # feet, along the road
 PLOT_DEPTH = 70    # feet
 HOUSE_TYPE = None  # or "terraced", "semi_detached", "detached" when more than one fits
-WANTED = RoomList(bedrooms=3, spare_room="Study")
+WANTED = RoomList(bedrooms=3, style="typical")  # or style="bedrooms_upstairs"
 
 
 def main():

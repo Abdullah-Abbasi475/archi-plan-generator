@@ -11,7 +11,7 @@ building rules of the plot's housing society or authority.
 - Phase 1, geometry core: done (plot polygon, setbacks, buildable envelope).
 - Phase 2, rules engine: working for houses in CDA sectors. It picks the right
   row of the rules for a plot and checks a plan, citing the clause for each rule.
-- Phase 3, room placement: working with one layout. It places a two-storey
+- Phase 3, room placement: working with one layout in two styles. It places a two-storey
   family house on plots with at least 29.75 x 42.75 ft of buildable area, then
   checks it against the rules and for daylight, doors and stacked stairs.
 
@@ -41,9 +41,13 @@ python -m pytest              # runs the tests
 ```
 
 To try another house, change the plot size and `WANTED` at the top of
-`run_demo.py`. The layout has 3 or 4 bedrooms; with 3, the extra room can be
-called anything (`"Study"`, `"Prayer room"`). It does not fit 25 ft wide plots
-yet.
+`run_demo.py`. Every house has 3 or 4 bedrooms and one of two styles:
+
+- `typical`: one bedroom downstairs, a TV lounge and a dining room upstairs.
+- `bedrooms_upstairs`: every bedroom upstairs. With 3, the extra room can be
+  called anything (`spare_room="Prayer room"`).
+
+The layout does not fit 25 ft wide plots yet.
 
 ## Structure
 
