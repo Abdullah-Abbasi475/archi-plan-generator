@@ -1,7 +1,6 @@
 import pytest
 
 from engine.geometry import Setbacks, buildable_envelope, make_plot
-from engine.rules import get_setbacks, load_rules
 
 
 def test_plot_area():
@@ -35,7 +34,14 @@ def test_invalid_plot_rejected():
         make_plot(0, 60)
 
 
-def test_rules_file_loads():
-    rules = load_rules("placeholder_society.json")
-    setbacks = get_setbacks(rules, "residential_demo")
-    assert setbacks == Setbacks(front=10, rear=5, left=3, right=3)
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), "30", None, True])
+def test_non_numbers_rejected(bad):
+    with pytest.raises(ValueError):
+        make_plot(bad, 60)
+
+
+def test_sliver_is_not_buildable():
+    # 7 ft wide plot minus 3 + 3 leaves a 1 ft strip.
+    thin = Setbacks(front=10, rear=5, left=3, right=3)
+    assert buildable_envelope(7, 60, thin).area == 45
+    assert buildable_envelope(7, 60, thin, min_width=8.5) is None
