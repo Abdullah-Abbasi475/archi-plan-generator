@@ -31,25 +31,35 @@ def _in_range(value: float, limits: dict) -> bool:
     return value >= limits["min"] and (limits["max"] is None or value <= limits["max"])
 
 
-def find_category(rules: dict, width: float, depth: float, house_type: str | None = None) -> dict:
-    """Return the one row of the rules table that fits this plot.
+def _whole_sizes(width: float, depth: float) -> tuple[int, int]:
+    """Plot area in square yards and frontage in feet.
 
     The table is written in whole square yards and whole feet ("up to 150",
     then "151 to 200"), so both are rounded to whole numbers before matching.
     That rounding is our assumption, not something the regulations state.
     """
-    area = round(make_plot(width, depth).area / SQ_FT_PER_SQ_YD)
-    frontage = round(width)
-    known_types = sorted({c["house_type"] for c in rules["categories"]})
-    if house_type is not None and house_type not in known_types:
-        raise RulesError(f"Unknown house type '{house_type}'. Choose from: {', '.join(known_types)}")
+    return round(make_plot(width, depth).area / SQ_FT_PER_SQ_YD), round(width)
 
-    matches = [
+
+def matching_categories(rules: dict, width: float, depth: float, house_type: str | None = None) -> list[dict]:
+    """Return every row of the rules table that fits this plot; there may be none."""
+    area, frontage = _whole_sizes(width, depth)
+    return [
         c for c in rules["categories"]
         if _in_range(area, c["plot_area_sq_yd"])
         and _in_range(frontage, c["frontage_ft"])
         and house_type in (None, c["house_type"])
     ]
+
+
+def find_category(rules: dict, width: float, depth: float, house_type: str | None = None) -> dict:
+    """Return the one row of the rules table that fits this plot."""
+    area, frontage = _whole_sizes(width, depth)
+    known_types = sorted({c["house_type"] for c in rules["categories"]})
+    if house_type is not None and house_type not in known_types:
+        raise RulesError(f"Unknown house type '{house_type}'. Choose from: {', '.join(known_types)}")
+
+    matches = matching_categories(rules, width, depth, house_type)
     plot = f"a {width:g} x {depth:g} ft plot ({area} sq yd, {frontage} ft wide)"
     if not matches:
         raise RulesError(f"No {rules['authority']} category fits {plot}. Ask the authority which row applies.")
