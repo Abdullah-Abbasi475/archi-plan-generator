@@ -14,6 +14,7 @@ building rules of the plot's housing society or authority.
 - Phase 3, room placement: working in three styles. It places a two-storey
   family house on plots with at least 29.75 x 42.75 ft of buildable area (47 ft deep for `lounge_hub`), then
   checks it against the rules and for daylight, doors and stacked stairs.
+- Phase 4, web app: a first screen that runs on your own computer. It is not online yet.
 
 ## Rules covered
 
@@ -25,7 +26,15 @@ building rules of the plot's housing society or authority.
 Amendments after August 2023 have not been checked. Private housing schemes,
 unplanned land and farm houses follow different tables that are not entered yet.
 
-## Setup
+## Open the app on Windows
+
+Double-click `start_app.bat`. The first start installs what the app needs, so it
+takes a few minutes and needs internet. Then the app opens in your browser. Keep the black window
+open while you use the app, and close it to stop.
+
+It needs Python 3.11 or newer from [python.org](https://www.python.org/downloads/).
+
+## Setup by hand
 
 ```
 python -m venv .venv
@@ -36,6 +45,7 @@ pip install -r requirements.txt
 ## Run
 
 ```
+python -m streamlit run app.py    # opens the app in your browser
 python run_demo.py            # places the rooms, prints the checks, saves output.png
 python -m pytest              # runs the tests
 ```
@@ -54,6 +64,7 @@ No style fits 25 ft wide plots yet.
 
 ## Structure
 
+- `app.py`: the screen; it only asks, shows and explains, the engine does the work
 - `engine/`: the code
   - `geometry.py`, `rules.py`, `plan.py`: the plot, the rules, and what a plan is
   - `layout.py`: places the rooms

@@ -1,9 +1,12 @@
 """Draw plots and finished floor plans with matplotlib."""
 
+from typing import BinaryIO
+
 import matplotlib
 
 matplotlib.use("Agg")  # draws to files; no window needed
 import matplotlib.pyplot as plt
+from matplotlib.figure import Figure
 from shapely.geometry import Polygon
 
 from engine.plan import MUMTY, Floor, Opening, Plan, Rect
@@ -50,21 +53,30 @@ def feet_inches(value: float) -> str:
     return f"{feet}'{inches}\"" if inches else f"{feet}'"
 
 
-def draw_plan(plan: Plan, output_path: str, title: str = "", verified: bool = False) -> None:
-    """Save a PNG with every floor side by side, the road at the bottom."""
-    fig, axes = plt.subplots(1, len(plan.floors), squeeze=False,
-                             figsize=(plan.plot_width / 5 * len(plan.floors), plan.plot_depth / 5 + 1))
-    for ax, floor in zip(axes[0], plan.floors):
+def draw_plan(plan: Plan, output: str | BinaryIO, title: str = "", verified: bool = False,
+              level: str | None = None) -> None:
+    """Save a PNG with every floor side by side, the road at the bottom.
+
+    output is a file path or an open binary file. Give a level, such as
+    "ground", to draw only that floor.
+    """
+    floors = [f for f in plan.floors if level in (None, f.level)]
+    # One floor of a wide plot is drawn smaller, so its labels stay readable on a screen.
+    feet_per_inch = 5 if level is None else max(5, plan.plot_width / 9)
+    # A plain Figure, not pyplot: the web app may draw for several people at once.
+    fig = Figure(figsize=(plan.plot_width / feet_per_inch * len(floors), plan.plot_depth / feet_per_inch + 1))
+    axes = fig.subplots(1, len(floors), squeeze=False)
+    for ax, floor in zip(axes[0], floors):
         _draw_floor(ax, plan, floor)
     if not verified:
         fig.text(0.5, 0.5, "DEMO RULES, NOT REAL", ha="center", va="center", fontsize=40, color="red",
                  alpha=0.6, rotation=30)
     fig.suptitle(title, fontsize=15)
-    fig.text(0.5, 0.01, "Room sizes are clear, inside the walls. "
+    gap = " " if len(floors) > 1 else "\n"  # one floor is too narrow for a single line
+    fig.text(0.5, 0.01, f"Room sizes are clear, inside the walls.{gap}"
              "Preliminary design aid, not an approved drawing.", ha="center", fontsize=10)
     fig.tight_layout(rect=(0, 0.03, 1, 0.98))
-    fig.savefig(output_path, dpi=150)
-    plt.close(fig)
+    fig.savefig(output, dpi=150, format="png")
 
 
 def _fill(ax, rect: Rect, colour: str, **style) -> None:
