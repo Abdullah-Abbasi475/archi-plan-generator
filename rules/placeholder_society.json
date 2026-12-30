@@ -30,6 +30,29 @@
       "value": 14,
       "clause": "DEMO, no clause"
     },
+    "min_stair_flight_ft": {
+      "value": 3.25,
+      "clause": "DEMO, no clause"
+    },
+    "porch": {
+      "min_width_ft": 9,
+      "clause": "DEMO, no clause"
+    },
+    "air_well": {
+      "sizes": [
+        {
+          "max_storeys": 2,
+          "min_width_ft": 5,
+          "min_area_sq_ft": 50
+        },
+        {
+          "max_storeys": null,
+          "min_width_ft": 8,
+          "min_area_sq_ft": 100
+        }
+      ],
+      "clause": "DEMO, no clause"
+    },
     "mumty": {
       "max_height_ft": 10,
       "max_rooms": 1,

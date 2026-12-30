@@ -1,10 +1,12 @@
-"""Draw a plot and its buildable envelope with matplotlib."""
+"""Draw plots and finished floor plans with matplotlib."""
 
 import matplotlib
 
 matplotlib.use("Agg")  # draws to files; no window needed
 import matplotlib.pyplot as plt
 from shapely.geometry import Polygon
+
+from engine.plan import MUMTY, Floor, Opening, Plan, Rect
 
 
 def draw_plot(plot: Polygon, envelope: Polygon | None, output_path: str, title: str = "",
@@ -35,3 +37,91 @@ def draw_plot(plot: Polygon, envelope: Polygon | None, output_path: str, title: 
     ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.1))
     fig.savefig(output_path, dpi=150, bbox_inches="tight")
     plt.close(fig)
+
+
+COLOURS = {"habitable": "#fdf6e3", "kitchen": "#fde0c5", "bathroom": "#cfe8f3", "stairs": "#e3e3e3",
+           "air_well": "#d5ecd0", "porch": "#ececec", "other": "#ffffff"}
+WALL_COLOUR = "#333333"
+
+
+def feet_inches(value: float) -> str:
+    """12.75 becomes 12'9\"."""
+    feet, inches = divmod(round(value * 12), 12)
+    return f"{feet}'{inches}\"" if inches else f"{feet}'"
+
+
+def draw_plan(plan: Plan, output_path: str, title: str = "", verified: bool = False) -> None:
+    """Save a PNG with every floor side by side, the road at the bottom."""
+    fig, axes = plt.subplots(1, len(plan.floors), squeeze=False,
+                             figsize=(plan.plot_width / 5 * len(plan.floors), plan.plot_depth / 5 + 1))
+    for ax, floor in zip(axes[0], plan.floors):
+        _draw_floor(ax, plan, floor)
+    if not verified:
+        fig.text(0.5, 0.5, "DEMO RULES, NOT REAL", ha="center", va="center", fontsize=40, color="red",
+                 alpha=0.6, rotation=30)
+    fig.suptitle(title, fontsize=15)
+    fig.text(0.5, 0.01, "Room sizes are clear, inside the walls. "
+             "Preliminary design aid, not an approved drawing.", ha="center", fontsize=10)
+    fig.tight_layout(rect=(0, 0.03, 1, 0.98))
+    fig.savefig(output_path, dpi=150)
+    plt.close(fig)
+
+
+def _fill(ax, rect: Rect, colour: str, **style) -> None:
+    ax.add_patch(plt.Rectangle((rect.x, rect.y), rect.width, rect.depth, facecolor=colour, **style))
+
+
+def _draw_floor(ax, plan: Plan, floor: Floor) -> None:
+    _fill(ax, Rect(0, 0, plan.plot_width, plan.plot_depth), "#f3f7ee", edgecolor="black", linewidth=1.5)
+    if floor.level == MUMTY:  # show the roof it stands on
+        _fill(ax, plan.storeys[-1].outline, "#f7f7f7", edgecolor=WALL_COLOUR, linewidth=1)
+        for well in (r.rect for r in plan.storeys[-1].rooms if r.kind == "air_well"):
+            _fill(ax, well, COLOURS["air_well"], edgecolor=WALL_COLOUR, linewidth=1)
+            ax.text(well.x + well.width / 2, well.y + well.depth / 2, "Air well\n(open)",
+                    ha="center", va="center", fontsize=6)
+    _fill(ax, floor.outline, WALL_COLOUR)
+    for room in floor.rooms:
+        r = room.rect
+        _fill(ax, r, COLOURS[room.kind])
+        if room.kind == "porch":  # no wall or gate on the road side
+            _fill(ax, Rect(r.x, floor.outline.y, r.width, r.y - floor.outline.y), COLOURS["porch"])
+        if room.kind == "stairs":
+            _draw_steps(ax, r)
+        size = f"{feet_inches(r.width)} x {feet_inches(r.depth)}"
+        narrow = r.width < 5 and r.depth > r.width
+        label = f"{room.name}  {size}" if narrow else f"{room.name.replace(' and ', chr(10) + 'and ')}\n{size}"
+        ax.text(r.x + r.width / 2, r.y + r.depth / 2, label, ha="center", va="center",
+                rotation=90 if narrow else 0, fontsize=6 if min(r.width, r.depth) < 8 else 8,
+                bbox={"facecolor": COLOURS[room.kind], "edgecolor": "none", "pad": 0.5})
+    for o in floor.openings:
+        _draw_opening(ax, o)
+    ax.set_title("Roof" if floor.level == MUMTY else f"{floor.level.capitalize()} floor")
+    ax.set_xlim(-1, plan.plot_width + 1)
+    ax.set_ylim(-4, plan.plot_depth + 1)
+    ax.text(plan.plot_width / 2, -2.5, "ROAD", ha="center", va="center", fontsize=9, color="#666666")
+    ax.set_aspect("equal")
+    ax.axis("off")
+
+
+def _draw_steps(ax, r: Rect) -> None:
+    """Two flights side by side, turning at a landing at the front end."""
+    landing = r.width / 2
+    middle = r.x + r.width / 2
+    y = r.y + landing
+    while y <= r.y + r.depth:
+        ax.plot([r.x, r.x + r.width], [y, y], color="#999999", linewidth=0.6)
+        y += 10 / 12  # 10 inch steps
+    ax.plot([middle, middle], [r.y + landing, r.y + r.depth], color=WALL_COLOUR, linewidth=1)
+
+
+def _draw_opening(ax, o: Opening) -> None:
+    half = 0.38  # just over half a wall, so no dark line is left behind
+    if o.horizontal:
+        gap = Rect(o.x1, o.y1 - half, o.x2 - o.x1, 2 * half)
+    else:
+        gap = Rect(o.x1 - half, o.y1, 2 * half, o.y2 - o.y1)
+    _fill(ax, gap, "#8cc7ea" if o.kind == "window" else "#ffffff")
+    if o.kind == "window":
+        ax.plot([o.x1, o.x2], [o.y1, o.y2], color="#1f5f8b", linewidth=1)
+    elif o.kind == "door":
+        ax.plot([o.x1, o.x2], [o.y1, o.y2], color="#b5651d", linewidth=2)

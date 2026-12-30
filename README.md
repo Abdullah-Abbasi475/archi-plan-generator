@@ -11,6 +11,9 @@ building rules of the plot's housing society or authority.
 - Phase 1, geometry core: done (plot polygon, setbacks, buildable envelope).
 - Phase 2, rules engine: working for houses in CDA sectors. It picks the right
   row of the rules for a plot and checks a plan, citing the clause for each rule.
+- Phase 3, room placement: working with one layout. It places a two-storey
+  family house on plots with at least 29.75 x 42.75 ft of buildable area, then
+  checks it against the rules and for daylight, doors and stacked stairs.
 
 ## Rules covered
 
@@ -33,12 +36,22 @@ pip install -r requirements.txt
 ## Run
 
 ```
-python run_demo.py            # prints areas and a rule check, saves output.png
+python run_demo.py            # places the rooms, prints the checks, saves output.png
 python -m pytest              # runs the tests
 ```
 
+To try another house, change the plot size and `WANTED` at the top of
+`run_demo.py`. The layout has 3 or 4 bedrooms; with 3, the extra room can be
+called anything (`"Study"`, `"Prayer room"`). It does not fit 25 ft wide plots
+yet.
+
 ## Structure
 
-- `engine/`: the code (geometry, rules, plan, checker, drawing)
+- `engine/`: the code
+  - `geometry.py`, `rules.py`, `plan.py`: the plot, the rules, and what a plan is
+  - `layout.py`: places the rooms
+  - `checker.py`: checks a plan against the authority's rules
+  - `design_check.py`: checks daylight, doors and stairs (good practice, not law)
+  - `drawing.py`: saves the pictures
 - `rules/`: one JSON file per authority; no rule value is written in the code
 - `tests/`: pytest tests

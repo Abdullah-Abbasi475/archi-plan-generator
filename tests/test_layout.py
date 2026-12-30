@@ -1,0 +1,133 @@
+from dataclasses import replace
+
+import pytest
+
+from engine.checker import check_plan
+from engine.design_check import check_design
+from engine.drawing import draw_plan, feet_inches
+from engine.layout import LayoutError, RoomList, generate_house
+from engine.plan import Opening, Rect, Room
+from engine.rules import RulesError, load_rules
+
+CDA = load_rules("cda_islamabad.json")
+PLOTS = [
+    (30, 60, "terraced"), (35, 70, "terraced"), (33.5, 72.25, "terraced"), (40, 80, "terraced"),
+    (49, 80, "terraced"), (40, 80, "semi_detached"), (45, 90, "semi_detached"), (50, 90, "detached"),
+    (60, 90, "detached"), (75, 120, "detached"), (80, 135, "detached"), (90, 135, "detached"),
+    (100, 180, "detached"),
+]
+
+
+def problems(plan, house_type=None, side_1="left"):
+    results = check_plan(plan, CDA, house_type, side_1).results + check_design(plan)
+    return [f"{r.rule}: {r.detail}" for r in results if not r.passed]
+
+
+def design_problems(plan):
+    return [r.rule for r in check_design(plan) if not r.passed]
+
+
+@pytest.mark.parametrize("side_1", ["left", "right"])
+@pytest.mark.parametrize("bedrooms", [3, 4])
+@pytest.mark.parametrize("width, depth, house_type", PLOTS)
+def test_generated_houses_pass_every_check(width, depth, house_type, bedrooms, side_1):
+    plan = generate_house(width, depth, CDA, house_type, side_1, RoomList(bedrooms))
+    assert problems(plan, house_type, side_1) == []
+
+
+def test_every_plot_in_steps_is_either_good_or_clearly_refused():
+    built = 0
+    for width in range(20, 61, 1):
+        for depth in range(40, 121, 4):
+            for house_type in ("terraced", "semi_detached", "detached"):
+                try:
+                    plan = generate_house(width, depth, CDA, house_type)
+                except (RulesError, LayoutError):
+                    continue
+                built += 1
+                assert problems(plan, house_type) == [], (width, depth, house_type)
+    assert built > 100
+
+
+def test_the_house_has_the_rooms_asked_for():
+    def names(wanted):
+        return [r.name for f in generate_house(35, 70, CDA, wanted=wanted).floors for r in f.rooms]
+    three = names(RoomList())
+    for name in ("Car porch", "Drawing and dining", "Family lounge", "Kitchen", "Stairs", "Bedroom 3", "Study"):
+        assert name in three
+    assert sum(n.startswith("Bathroom") for n in three) == 3
+    assert "Prayer room" in names(RoomList(spare_room="Prayer room"))
+    assert "Bedroom 4" in names(RoomList(bedrooms=4))
+
+
+def test_only_a_detached_porch_is_open_at_the_side():
+    def open_side(*plot):
+        ground = generate_house(*plot[:2], CDA, plot[2]).floors[0]
+        return any(o.kind == "open" and not o.horizontal for o in ground.openings)
+    assert open_side(60, 90, "detached")
+    assert not open_side(35, 70, "terraced")
+
+
+def test_impossible_requests_are_explained():
+    with pytest.raises(LayoutError, match="needs at least 29.75"):
+        generate_house(25, 50, CDA)
+    with pytest.raises(LayoutError, match="3 or 4 bedrooms"):
+        RoomList(bedrooms=9)
+
+
+# The checks must also catch bad plans, so break a good one on purpose.
+HOUSE = generate_house(35, 70, CDA)
+GROUND, FIRST, ROOF = HOUSE.floors
+
+
+def with_first(**change):
+    return replace(HOUSE, floors=[GROUND, replace(FIRST, **change), ROOF])
+
+
+def test_missing_windows_and_doors_are_caught():
+    no_windows = with_first(openings=[o for o in FIRST.openings if o.kind != "window"])
+    assert "Daylight in Bedroom 1, first" in design_problems(no_windows)
+    no_doors = with_first(openings=[o for o in FIRST.openings if o.kind != "door"])
+    assert design_problems(no_doors) == ["Doors, first"]
+
+
+def test_window_onto_the_neighbour_is_caught():
+    y = GROUND.outline.y + 5
+    side = Opening("window", 0.375, y, 0.375, y + 3)
+    assert design_problems(with_first(openings=FIRST.openings + [side])) == ["Window, first"]
+
+
+def test_bedroom_lit_only_by_the_air_well_is_caught():
+    rooms = [replace(r, kind="habitable") if r.name == "Bathroom 1" else r for r in FIRST.rooms]
+    assert design_problems(with_first(rooms=rooms)) == ["Daylight in Bathroom 1, first"]
+
+
+def test_stairs_that_move_between_floors_are_caught():
+    rooms = [replace(r, rect=replace(r.rect, y=r.rect.y + 0.1)) if r.kind == "stairs" else r for r in FIRST.rooms]
+    assert "Stairs line up" in design_problems(with_first(rooms=rooms))
+
+
+@pytest.mark.parametrize("kind, good, bad", [
+    ("stairs", Rect(0, 10, 6.5, 12), Rect(0, 10, 6.4, 12)),     # Schedule-2 item 13: 3'3" a flight
+    ("air_well", Rect(0, 10, 5, 10), Rect(0, 10, 4.9, 12)),     # item 14: 5 ft wide
+    ("air_well", Rect(0, 10, 5, 10), Rect(0, 10, 5, 9.9)),      # item 14: 50 sq ft
+    ("porch", Rect(0, 10, 9, 15), Rect(0, 10, 8.9, 15)),        # clause 2.12.7 (v): 9 ft wide
+])
+def test_stairs_wells_and_porches_follow_schedule_2(kind, good, bad):
+    def ok(rect):
+        plan = replace(HOUSE, floors=[replace(GROUND, rooms=[Room("X", kind, rect)]), FIRST])
+        return next(r.passed for r in check_plan(plan, CDA).results if r.rule == "X, ground")
+    assert ok(good) and not ok(bad)
+
+
+def test_a_drawn_porch_bigger_than_stated_is_caught():
+    assert HOUSE.porch_area > 100
+    big = [Room("Car porch", "porch", Rect(0, 10, 12, 16))]
+    plan = replace(HOUSE, floors=[replace(GROUND, rooms=big), FIRST])
+    assert any(r.rule == "Car porch" and not r.passed for r in check_plan(plan, CDA).results)
+
+
+def test_drawing_is_saved(tmp_path):
+    draw_plan(HOUSE, str(tmp_path / "plan.png"), verified=True)
+    assert (tmp_path / "plan.png").stat().st_size > 10_000
+    assert feet_inches(12.75) == "12'9\"" and feet_inches(9.999) == "10'"

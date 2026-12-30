@@ -72,7 +72,9 @@ def check_plan(plan: Plan, rules: dict, house_type: str | None = None, side_1: s
     at_most("Building height", plan.height, category["max_height_ft"], "ft", clauses["height_clause"])
     at_most("Plinth level", plan.plinth, category["max_plinth_ft"], "ft", clauses["plinth_clause"])
     at_most("Housing units", plan.units, category["max_units"], "units", clauses["units_clause"])
-    at_most("Car porch", plan.porch_area, category["max_porch_sq_ft"], "sq ft", clauses["porch_clause"])
+    # Believe the drawing over the stated number if the drawn porch is bigger.
+    drawn_porch = sum(r.rect.polygon.area for f in plan.floors for r in f.rooms if r.kind == "porch")
+    at_most("Car porch", max(plan.porch_area, drawn_porch), category["max_porch_sq_ft"], "sq ft", clauses["porch_clause"])
 
     floor_height = rules["house_rules"]["max_floor_height_ft"]
     for floor in plan.storeys:
@@ -91,6 +93,7 @@ def check_plan(plan: Plan, rules: dict, house_type: str | None = None, side_1: s
 
     for floor in plan.floors:
         results += _check_rooms(floor, rules["min_room_sizes"])
+        results += _check_special_spaces(floor, rules["house_rules"], len(plan.storeys))
 
     return Report(rules["authority"], category["id"], rules["verified"], results, rules["not_checked"])
 
@@ -103,7 +106,7 @@ def _check_rooms(floor: Floor, sizes: dict) -> list[Result]:
             results.append(Result(label, False, "sticks out of its floor", "drawing error"))
         need = sizes["kinds"].get(room.kind)
         if need is None:
-            continue  # stairs, stores and halls have no size in the rules file yet
+            continue  # halls and stores have no minimum size; stairs, porches and wells are below
         area, width = room.rect.polygon.area, min(room.rect.width, room.rect.depth)
         ok = (area >= need["area_sq_ft"] - TOLERANCE and width >= need["width_ft"] - TOLERANCE
               and room.height >= need["height_ft"] - TOLERANCE)
@@ -115,4 +118,28 @@ def _check_rooms(floor: Floor, sizes: dict) -> list[Result]:
     for a, b in combinations(floor.rooms, 2):
         if a.rect.polygon.intersection(b.rect.polygon).area > TOLERANCE:
             results.append(Result(f"{a.name} and {b.name}, {floor.level}", False, "overlap", "drawing error"))
+    return results
+
+
+def _check_special_spaces(floor: Floor, limits: dict, storeys: int) -> list[Result]:
+    """Stairs, porches and air wells, which have their own rules."""
+    results = []
+    well = next(s for s in limits["air_well"]["sizes"] if s["max_storeys"] is None or storeys <= s["max_storeys"])
+    for room in floor.rooms:
+        area, width = room.rect.polygon.area, min(room.rect.width, room.rect.depth)
+        label = f"{room.name}, {floor.level}"
+        if room.kind == "stairs":
+            # Two flights lie side by side, so each gets half the width.
+            need = limits["min_stair_flight_ft"]
+            results.append(Result(label, width / 2 >= need["value"] - TOLERANCE,
+                                  f"each flight {width / 2:g} ft wide, minimum {need['value']:g}", need["clause"]))
+        elif room.kind == "porch":
+            need = limits["porch"]
+            results.append(Result(label, room.rect.width >= need["min_width_ft"] - TOLERANCE,
+                                  f"{room.rect.width:g} ft wide, minimum {need['min_width_ft']:g}", need["clause"]))
+        elif room.kind == "air_well":
+            ok = width >= well["min_width_ft"] - TOLERANCE and area >= well["min_area_sq_ft"] - TOLERANCE
+            results.append(Result(label, ok,
+                                  f"{area:g} sq ft, {width:g} ft wide; minimum {well['min_area_sq_ft']:g} sq ft, "
+                                  f"{well['min_width_ft']:g} ft", limits["air_well"]["clause"]))
     return results
