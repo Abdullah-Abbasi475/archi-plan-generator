@@ -3,13 +3,14 @@ from dataclasses import replace
 import pytest
 
 from engine.checker import check_plan
-from engine.design_check import check_design
+from engine.design_check import _sides, check_design
 from engine.drawing import draw_plan, feet_inches
-from engine.layout import STYLES, LayoutError, RoomList, generate_house
+from engine.layout import BEDROOM_CHOICES, LayoutError, RoomList, generate_house
 from engine.plan import Opening, Rect, Room
 from engine.rules import RulesError, load_rules
 
 CDA = load_rules("cda_islamabad.json")
+HOUSES = [(style, n) for style, choices in BEDROOM_CHOICES.items() for n in choices]
 PLOTS = [
     (30, 60, "terraced"), (35, 70, "terraced"), (33.5, 72.25, "terraced"), (40, 80, "terraced"),
     (49, 80, "terraced"), (40, 80, "semi_detached"), (45, 90, "semi_detached"), (50, 90, "detached"),
@@ -28,16 +29,14 @@ def design_problems(plan):
 
 
 @pytest.mark.parametrize("side_1", ["left", "right"])
-@pytest.mark.parametrize("style", STYLES)
-@pytest.mark.parametrize("bedrooms", [3, 4])
+@pytest.mark.parametrize("style, bedrooms", HOUSES)
 @pytest.mark.parametrize("width, depth, house_type", PLOTS)
 def test_generated_houses_pass_every_check(width, depth, house_type, bedrooms, style, side_1):
     plan = generate_house(width, depth, CDA, house_type, side_1, RoomList(bedrooms, style))
     assert problems(plan, house_type, side_1) == []
 
 
-@pytest.mark.parametrize("bedrooms", [3, 4])
-@pytest.mark.parametrize("style", STYLES)
+@pytest.mark.parametrize("style, bedrooms", HOUSES)
 def test_every_plot_in_steps_is_either_good_or_clearly_refused(style, bedrooms):
     built = 0
     for width in range(20, 61, 1):
@@ -75,6 +74,32 @@ def test_bedrooms_can_all_stay_upstairs():
     assert "Bedroom 4" in rooms_on(RoomList(bedrooms=4, style=style), 1)
 
 
+HUB = RoomList(4, "lounge_hub")
+
+
+def test_lounge_hub_opens_onto_the_rooms_asked_for():
+    """Main door into the lounge; the lounge leads to the kitchen, dining and two bedrooms."""
+    plan = generate_house(30, 60, CDA, wanted=HUB)
+    for floor, beds, kitchen, guests in ((plan.floors[0], {1, 2}, "Kitchen", "Drawing and dining"),
+                                         (plan.floors[1], {3, 4}, "Pantry", "Dining room")):
+        links = {frozenset(r.name for r in _sides(o, floor, plan) if isinstance(r, Room))
+                 for o in floor.openings if o.kind != "window"}
+        for name in (kitchen, guests, "Stairs", "Lobby"):
+            assert {"TV lounge", name} in links
+        for n in beds:
+            assert {"Lobby", f"Bedroom {n}"} in links and {f"Bedroom {n}", f"Bathroom {n}"} in links
+        if floor.level == "ground":
+            assert {"Car porch", "TV lounge"} in links
+            assert {"Car porch", guests} in links
+
+
+def test_lounge_that_borrows_no_light_is_caught():
+    plan = generate_house(30, 60, CDA, wanted=HUB)
+    ground = plan.floors[0]
+    dark = replace(ground, openings=[o for o in ground.openings if o.kind != "window" or not o.horizontal])
+    assert "Daylight in TV lounge, ground" in design_problems(replace(plan, floors=[dark, *plan.floors[1:]]))
+
+
 def test_only_a_detached_porch_is_open_at_the_side():
     def open_side(*plot):
         ground = generate_house(*plot[:2], CDA, plot[2]).floors[0]
@@ -86,7 +111,7 @@ def test_only_a_detached_porch_is_open_at_the_side():
 def test_impossible_requests_are_explained():
     with pytest.raises(LayoutError, match="needs at least 29.75"):
         generate_house(25, 50, CDA)
-    with pytest.raises(LayoutError, match="3 or 4 bedrooms"):
+    with pytest.raises(LayoutError, match="3 or 4 bedrooms, not 9"):
         RoomList(bedrooms=9)
     with pytest.raises(LayoutError, match="Unknown style"):
         RoomList(style="castle")

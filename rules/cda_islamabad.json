@@ -55,6 +55,7 @@
     },
     "mumty": {
       "max_height_ft": 10,
+      "max_width_share_terraced": 0.5,
       "max_rooms": 1,
       "max_washrooms": 1,
       "kitchen_allowed": false,
@@ -83,7 +84,7 @@
   },
   "not_checked": [
     "Which side the smaller side setback goes on: it must be on the south or west side (Schedule-I note i).",
-    "The half-width limit on the mumty of terraced houses (clause 2.4.1).",
+    "Whether CDA measures the half-width limit on a terraced mumty against the house, as this check does, or the plot (clause 2.4.1).",
     "Basements, stair steps and headroom, roof projections, and porches that stand in a setback.",
     "The number of open porch sides: one for terraced and two for detached houses (clause 2.12.7 ix).",
     "The servant room needed on plots of 501 sq yd and above (clause 2.10.1).",

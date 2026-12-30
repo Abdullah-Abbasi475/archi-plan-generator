@@ -84,6 +84,9 @@ def check_plan(plan: Plan, rules: dict, house_type: str | None = None, side_1: s
         m = rules["house_rules"]["mumty"]
         limit = mumty_max_area(category, envelope.area if envelope else 0)
         at_most("Mumty area", plan.mumty.outline.polygon.area, limit, "sq ft", m["clause"])
+        if category["house_type"] == "terraced":
+            limit = m["max_width_share_terraced"] * plan.storeys[0].outline.width
+            at_most("Mumty width", plan.mumty.outline.width, limit, "ft", m["clause"])
         at_most("Mumty height", plan.mumty.height, m["max_height_ft"], "ft", m["clause"])
         kinds = [r.kind for r in plan.mumty.rooms]
         at_most("Mumty rooms", kinds.count("habitable"), m["max_rooms"], "rooms", m["clause"])

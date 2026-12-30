@@ -7,10 +7,11 @@ from engine.layout import LayoutError, RoomList, generate_house
 from engine.rules import RulesError, load_rules
 
 RULES_FILE = "cda_islamabad.json"
-PLOT_WIDTH = 35    # feet, along the road
-PLOT_DEPTH = 70    # feet
+PLOT_WIDTH = 30    # feet, along the road
+PLOT_DEPTH = 60    # feet
 HOUSE_TYPE = None  # or "terraced", "semi_detached", "detached" when more than one fits
-WANTED = RoomList(bedrooms=3, style="typical")  # or style="bedrooms_upstairs"
+# Or style="typical" or "bedrooms_upstairs", with 3 or 4 bedrooms.
+WANTED = RoomList(bedrooms=4, style="lounge_hub")
 
 
 def main():

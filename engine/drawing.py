@@ -104,14 +104,19 @@ def _draw_floor(ax, plan: Plan, floor: Floor) -> None:
 
 
 def _draw_steps(ax, r: Rect) -> None:
-    """Two flights side by side, turning at a landing at the front end."""
-    landing = r.width / 2
-    middle = r.x + r.width / 2
-    y = r.y + landing
-    while y <= r.y + r.depth:
-        ax.plot([r.x, r.x + r.width], [y, y], color="#999999", linewidth=0.6)
-        y += 10 / 12  # 10 inch steps
-    ax.plot([middle, middle], [r.y + landing, r.y + r.depth], color=WALL_COLOUR, linewidth=1)
+    """Two flights side by side, turning at a landing at the front or right end."""
+    step, grey = 10 / 12, {"color": "#999999", "linewidth": 0.6}  # 10 inch steps
+    middle_line = {"color": WALL_COLOUR, "linewidth": 1}
+    right, rear, landing = r.x + r.width, r.y + r.depth, min(r.width, r.depth) / 2
+    count = round((max(r.width, r.depth) - landing) // step)
+    if r.depth >= r.width:
+        for i in range(count + 1):
+            ax.plot([r.x, right], [r.y + landing + i * step] * 2, **grey)
+        ax.plot([r.x + r.width / 2] * 2, [r.y + landing, rear], **middle_line)
+    else:
+        for i in range(count + 1):
+            ax.plot([right - landing - i * step] * 2, [r.y, rear], **grey)
+        ax.plot([r.x, right - landing], [r.y + r.depth / 2] * 2, **middle_line)
 
 
 def _draw_opening(ax, o: Opening) -> None:

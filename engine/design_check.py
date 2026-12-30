@@ -11,6 +11,7 @@ from engine.checker import Result
 from engine.geometry import make_plot
 from engine.plan import Floor, Opening, Plan, Room
 
+WIDE_GAP = 4  # feet: a gap this wide lets daylight into the next room
 PROBE = 0.6  # feet: far enough from the middle of a wall to be past its face
 SOURCE = "good practice, not a CDA clause"
 OUTSIDE, NEIGHBOUR = "outside", "neighbour"
@@ -49,15 +50,26 @@ def check_design(plan: Plan) -> list[Result]:
     return results
 
 
+def _beyond(room: Room, kind: str, openings: list, min_width: float = 0) -> list:
+    """What you see from a room through its openings of one kind."""
+    return [other for o, (a, b) in openings
+            if o.kind == kind and max(o.x2 - o.x1, o.y2 - o.y1) >= min_width
+            for here, other in ((a, b), (b, a)) if here == room]
+
+
 def _check_daylight(room: Room, floor: Floor, openings: list) -> Result:
-    views = [other for o, (a, b) in openings if o.kind == "window"
-             for here, other in ((a, b), (b, a)) if here == room]
-    street_or_garden = OUTSIDE in views
+    views = _beyond(room, "window", openings)
     well = any(isinstance(v, Room) and v.kind == "air_well" for v in views)
-    ok = street_or_garden or (well and room.kind != "habitable")
-    detail = ("window to open ground" if street_or_garden else
-              "window to the air well" if ok else
-              "only an air well window; living rooms need open ground" if well else "no window")
+    borrowed = any(isinstance(r, Room) and OUTSIDE in _beyond(r, "window", openings)
+                   for r in _beyond(room, "open", openings, WIDE_GAP))
+    if OUTSIDE in views:
+        ok, detail = True, "window to open ground"
+    elif well and room.kind != "habitable":
+        ok, detail = True, "window to the air well"
+    elif well and borrowed:
+        ok, detail = True, "no window to open ground, only the air well and a wide gap to a bright room; may be dim"
+    else:
+        ok, detail = False, "only an air well window; not enough for a living room" if well else "no window"
     return Result(f"Daylight in {room.name}, {floor.level}", ok, detail, SOURCE)
 
 

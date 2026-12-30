@@ -72,8 +72,11 @@ def test_height_limits():
 
 def test_mumty_limits():
     # Limit: one third of 35 x 52 = 606.67 sq ft.
-    assert failures(with_floors(GROUND, FIRST, replace(MUMTY, outline=Rect(0, 30, 20, 30.3)))) == []
-    assert failures(with_floors(GROUND, FIRST, replace(MUMTY, outline=Rect(0, 30, 20, 30.4)))) == ["Mumty area"]
+    assert failures(with_floors(GROUND, FIRST, replace(MUMTY, outline=Rect(0, 20, 17, 35.6)))) == []
+    assert failures(with_floors(GROUND, FIRST, replace(MUMTY, outline=Rect(0, 20, 17, 35.7)))) == ["Mumty area"]
+    # Clause 2.4.1: at most half the width of a terraced house, here 17.5 ft.
+    assert failures(with_floors(GROUND, FIRST, replace(MUMTY, outline=Rect(0, 30, 17.5, 25)))) == []
+    assert failures(with_floors(GROUND, FIRST, replace(MUMTY, outline=Rect(0, 30, 17.6, 25)))) == ["Mumty width"]
     assert failures(with_floors(GROUND, FIRST, replace(MUMTY, height=10.5))) == ["Mumty height"]
 
 
