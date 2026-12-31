@@ -34,6 +34,10 @@
       "value": 3.25,
       "clause": "Schedule-2 item 13, p. 2539(56)"
     },
+    "two_homes": {
+      "min_plot_sq_yd": 488,
+      "clause": "4.1.6, p. 2539(42); definition 73, p. 2539(9)"
+    },
     "porch": {
       "min_width_ft": 9,
       "clause": "2.12.7 (v), p. 2539(29); Schedule-2 item 9, p. 2539(55)"

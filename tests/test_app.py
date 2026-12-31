@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from app import side_1_for
+from app import STYLES, side_1_for
 from engine.rules import get_setbacks, load_rules
 
 APP = str(Path(__file__).resolve().parent.parent / "app.py")
@@ -35,10 +35,19 @@ def test_opens_with_a_house_that_passes(app):
     assert "not an approved drawing" in app.caption[-1].value
 
 
-@pytest.mark.parametrize("size", range(5))
-def test_every_listed_size_and_style_gives_a_passing_house(app, size):
+BIG = ["lounge_hub", "typical", "bedrooms_upstairs"]
+
+
+def styles(app):
+    names = {label: key for key, (label, _) in STYLES.items()}
+    return [names[label] for label in pick(app.radio, "House style").options]
+
+
+@pytest.mark.parametrize("size, expected", list(enumerate([["compact"], [*BIG, "compact"], BIG, BIG, BIG, BIG])))
+def test_every_listed_size_and_style_gives_a_passing_house(app, size, expected):
     pick(app.selectbox, "Plot size").select_index(size).run()
-    for style in ("lounge_hub", "typical", "bedrooms_upstairs"):
+    assert styles(app) == expected
+    for style in expected:
         pick(app.radio, "House style").set_value(style).run()
         assert not app.exception and "passes all" in app.success[0].value
 
@@ -46,10 +55,41 @@ def test_every_listed_size_and_style_gives_a_passing_house(app, size):
 def test_bedrooms_and_extra_room_are_asked_only_when_there_is_a_choice(app):
     assert not [r for r in app.radio if r.label == "Bedrooms"]
     pick(app.radio, "House style").set_value("bedrooms_upstairs").run()
-    pick(app.selectbox, "Use the extra room").select("Prayer room").run()
     pick(app.radio, "Bedrooms").set_value(4).run()
     assert not app.exception
-    assert not [s for s in app.selectbox if s.label.startswith("Use the extra room")]
+
+
+def test_rooms_can_be_changed_and_set_back(app):
+    pick(app.radio, "House style").set_value("bedrooms_upstairs").run()
+    pick(app.selectbox, "Study").select("Bedroom").run()
+    pick(app.selectbox, "Family lounge").select("Prayer room").run()
+    assert not app.exception and "passes all" in app.success[0].value
+    pick(app.button, "Back to the general design").click().run()
+    assert not app.exception
+    assert (pick(app.selectbox, "Study").value, pick(app.selectbox, "Family lounge").value) == ("Study", "Family lounge")
+
+
+def test_two_families_on_a_small_plot_are_shown_with_the_broken_rule(app):
+    pick(app.selectbox, "Plot size").select_index(0).run()
+    pick(app.radio, "Who will live here").set_value(2).run()
+    assert "allows only one home" in app.warning[0].value
+    assert "breaks 1 of" in app.error[0].value and "Separate homes" in app.error[0].value
+    pick(app.radio, "Stairs").set_value("by_door").run()
+    assert not app.exception and not app.success
+
+
+def test_two_families_on_a_big_plot_pass(app):
+    pick(app.selectbox, "Plot size").select_index(4).run()
+    pick(app.radio, "Who will live here").set_value(2).run()
+    assert styles(app) == ["typical"]
+    assert "passes all" in app.success[0].value and not app.warning
+
+
+def test_roof_room_can_be_left_out(app):
+    pick(app.selectbox, "Plot size").select_index(0).run()
+    pick(app.checkbox, "Build a room").uncheck().run()
+    assert not app.exception and "passes all" in app.success[0].value
+    assert not [s for s in app.selectbox if s.label == "Roof room"]
 
 
 def test_house_type_is_asked_when_two_fit(app):
@@ -77,15 +117,16 @@ def test_smaller_gap_lands_on_the_side_chosen(small_side):
         assert (gaps.left < gaps.right) == (small_side == "left"), category["id"]
 
 
-def test_narrow_plot_is_explained(app):
+def test_too_small_plot_is_explained(app):
+    own_size(app, 20.0, 45.0)
+    assert "No style fits this size yet" in app.warning[0].value and not app.success
+
+
+def test_changing_to_a_small_plot_moves_to_a_style_that_fits(app):
+    pick(app.radio, "House style").set_value("bedrooms_upstairs").run()
     own_size(app, 25.0, 50.0)
-    assert "does not fit" in app.warning[0].value and not app.success
-    assert any("No style fits this size yet" in m.value for m in app.markdown)
-
-
-def test_shallow_plot_is_pointed_to_the_styles_that_fit(app):
-    own_size(app, 30.0, 56.0)
-    assert any("These styles do fit: Bedroom downstairs" in m.value for m in app.markdown)
+    assert styles(app) == ["compact"] and "passes all" in app.success[0].value
+    assert any("do not suit this plot size: Lounge in the centre" in c.value for c in app.caption)
 
 
 def test_plot_outside_the_rules_is_explained(app):

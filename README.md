@@ -11,8 +11,9 @@ building rules of the plot's housing society or authority.
 - Phase 1, geometry core: done (plot polygon, setbacks, buildable envelope).
 - Phase 2, rules engine: working for houses in CDA sectors. It picks the right
   row of the rules for a plot and checks a plan, citing the clause for each rule.
-- Phase 3, room placement: working in three styles. It places a two-storey
-  family house on plots with at least 29.75 x 42.75 ft of buildable area (47 ft deep for `lounge_hub`), then
+- Phase 3, room placement: working in four styles. It places a two-storey
+  family house on plots with at least 29.75 x 42.75 ft of buildable area (47 ft deep for `lounge_hub`,
+  25 x 37.5 ft for `compact`), then
   checks it against the rules and for daylight, doors and stacked stairs.
 - Phase 4, web app: a first screen that runs on your own computer. It is not online yet.
 
@@ -51,7 +52,7 @@ python -m pytest              # runs the tests
 ```
 
 To try another house, change the plot size and `WANTED` at the top of
-`run_demo.py`. There are three styles:
+`run_demo.py`. There are four styles:
 
 - `lounge_hub`: the main door opens into a TV lounge that leads to the kitchen,
   dining and two bedrooms, on both floors. Always 4 bedrooms.
@@ -60,7 +61,26 @@ To try another house, change the plot size and `WANTED` at the top of
 - `bedrooms_upstairs`: every bedroom upstairs, 3 or 4. With 3, the extra room can be
   called anything (`spare_room="Prayer room"`).
 
-No style fits 25 ft wide plots yet.
+- `compact`: for narrow plots of about 5 marla, such as 25 x 50 ft. One bedroom
+  downstairs, two upstairs, a TV lounge on both floors, always 3 bedrooms. The stair
+  tower holds a roof room with a washroom when its size limit allows (it does on 25 x 50 ft).
+
+### Letting people choose
+
+Without any choice, `RoomList` gives the general design. On top of a style, set:
+
+- `homes=2`: a family on each floor, each with its own kitchen and front door
+  (`compact` up to 33.5 ft wide, `typical` from 33.5 ft of buildable width). CDA allows
+  two homes only on plots of 488 sq yd or more that Schedule-I lists for two
+  (clause 4.1.6), so on smaller plots the checker reports a broken rule.
+- `stairs` (`compact` only): `inside`, `by_door` (beside the main door, so a
+  partition can split the house later) or `own_door` (a separate door from the porch).
+  They always stay inside the building: clause 2.12.3 does not allow the main
+  stairs in the setback.
+- `roof_room=False` (`compact` only): no room on the roof.
+- `uses`: rename rooms, such as `(("first", "Dining room", "Prayer room"),)`.
+
+No style fits plots under 25 ft wide, or 25 x 45 ft, yet.
 
 ## Structure
 
@@ -69,6 +89,7 @@ No style fits 25 ft wide plots yet.
   - `geometry.py`, `rules.py`, `plan.py`: the plot, the rules, and what a plan is
   - `layout.py`: places the rooms
   - `checker.py`: checks a plan against the authority's rules
+  - `room_uses.py`: lets the family change what a room is used for
   - `design_check.py`: checks daylight, doors and stairs (good practice, not law)
   - `drawing.py`: saves the pictures
 - `rules/`: one JSON file per authority; no rule value is written in the code

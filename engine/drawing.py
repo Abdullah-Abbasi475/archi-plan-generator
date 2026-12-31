@@ -98,7 +98,9 @@ def _draw_floor(ax, plan: Plan, floor: Floor) -> None:
         if room.kind == "porch":  # no wall or gate on the road side
             _fill(ax, Rect(r.x, floor.outline.y, r.width, r.y - floor.outline.y), COLOURS["porch"])
         if room.kind == "stairs":
-            _draw_steps(ax, r)
+            foot_in_front = any(o.kind != "window" and o.horizontal and abs(o.y1 - r.y) < 1
+                                and r.x <= o.x1 and o.x2 <= r.x + r.width for o in floor.openings)
+            _draw_steps(ax, r, foot_in_front)
         size = f"{feet_inches(r.width)} x {feet_inches(r.depth)}"
         narrow = r.width < 5 and r.depth > r.width
         label = f"{room.name}  {size}" if narrow else f"{room.name.replace(' and ', chr(10) + 'and ')}\n{size}"
@@ -115,13 +117,17 @@ def _draw_floor(ax, plan: Plan, floor: Floor) -> None:
     ax.axis("off")
 
 
-def _draw_steps(ax, r: Rect) -> None:
-    """Two flights side by side, turning at a landing at the front or right end."""
+def _draw_steps(ax, r: Rect, foot_in_front: bool = False) -> None:
+    """Two flights side by side, turning at a landing at the front or right end, or the rear."""
     step, grey = 10 / 12, {"color": "#999999", "linewidth": 0.6}  # 10 inch steps
     middle_line = {"color": WALL_COLOUR, "linewidth": 1}
     right, rear, landing = r.x + r.width, r.y + r.depth, min(r.width, r.depth) / 2
     count = round((max(r.width, r.depth) - landing) // step)
-    if r.depth >= r.width:
+    if foot_in_front:
+        for i in range(count + 1):
+            ax.plot([r.x, right], [rear - landing - i * step] * 2, **grey)
+        ax.plot([r.x + r.width / 2] * 2, [r.y, rear - landing], **middle_line)
+    elif r.depth >= r.width:
         for i in range(count + 1):
             ax.plot([r.x, right], [r.y + landing + i * step] * 2, **grey)
         ax.plot([r.x + r.width / 2] * 2, [r.y + landing, rear], **middle_line)

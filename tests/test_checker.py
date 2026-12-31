@@ -57,7 +57,7 @@ def test_third_storey_fails():
 
 @pytest.mark.parametrize("change, rule", [
     ({"plinth": 3.6}, "Plinth level"),
-    ({"units": 2}, "Housing units"),
+    ({"units": 2}, "Separate homes"),
     ({"porch_area": 181}, "Car porch"),
 ])
 def test_single_limits(change, rule):

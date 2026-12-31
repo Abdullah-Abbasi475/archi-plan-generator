@@ -10,7 +10,8 @@ RULES_FILE = "cda_islamabad.json"
 PLOT_WIDTH = 30    # feet, along the road
 PLOT_DEPTH = 60    # feet
 HOUSE_TYPE = None  # or "terraced", "semi_detached", "detached" when more than one fits
-# Or style="typical" or "bedrooms_upstairs", with 3 or 4 bedrooms.
+# Or style="typical" or "bedrooms_upstairs", with 3 or 4 bedrooms,
+# or style="compact" with 3 bedrooms for a plot such as 25 x 50.
 WANTED = RoomList(bedrooms=4, style="lounge_hub")
 
 

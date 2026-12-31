@@ -47,7 +47,38 @@ def check_design(plan: Plan) -> list[Result]:
                 results.append(_check_daylight(room, floor, openings))
         results.append(_check_reachable(floor, openings))
     results += _check_alignment(plan)
+    if plan.units == 2:
+        results.append(_check_separate(plan))
     return results
+
+
+def _check_separate(plan: Plan) -> Result:
+    """Two homes: from the porch to the stairs without entering the ground floor home."""
+    floor = plan.floors[0]
+    openings = [(o, _sides(o, floor, plan)) for o in floor.openings]
+    shared, queue = [], [r for r in floor.rooms if r.kind == "porch"]
+    gaps, stairs = [], False
+    while queue:
+        room = queue.pop()
+        if room in shared:
+            continue
+        shared.append(room)
+        for kind in ("door", "open"):
+            for other in _beyond(room, kind, openings):
+                if not isinstance(other, Room):
+                    continue
+                stairs = stairs or other.kind == "stairs"
+                if kind == "open" and other.kind == "other":
+                    queue.append(other)
+                elif kind == "open" and other.kind != "stairs":
+                    gaps.append(other.name)
+                elif kind == "door" and room.kind == "porch" and other.kind == "other":
+                    queue.append(other)   # the entrance hall
+    if gaps:
+        detail = f"no door between the shared entrance and {', '.join(gaps)}"
+    else:
+        detail = "each home has its own front door" if stairs else "the way upstairs goes through the ground floor home"
+    return Result("Two homes kept apart", stairs and not gaps, detail, SOURCE)
 
 
 def _beyond(room: Room, kind: str, openings: list, min_width: float = 0) -> list:
