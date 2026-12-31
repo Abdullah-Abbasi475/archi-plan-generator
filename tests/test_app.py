@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from app import side_1_for
+from app import STYLES, side_1_for
 from engine.rules import get_setbacks, load_rules
 
 APP = str(Path(__file__).resolve().parent.parent / "app.py")
@@ -35,10 +35,19 @@ def test_opens_with_a_house_that_passes(app):
     assert "not an approved drawing" in app.caption[-1].value
 
 
-@pytest.mark.parametrize("size", range(5))
-def test_every_listed_size_and_style_gives_a_passing_house(app, size):
+BIG = ["lounge_hub", "typical", "bedrooms_upstairs"]
+
+
+def styles(app):
+    names = {label: key for key, (label, _) in STYLES.items()}
+    return [names[label] for label in pick(app.radio, "House style").options]
+
+
+@pytest.mark.parametrize("size, expected", list(enumerate([["compact"], [*BIG, "compact"], BIG, BIG, BIG, BIG])))
+def test_every_listed_size_and_style_gives_a_passing_house(app, size, expected):
     pick(app.selectbox, "Plot size").select_index(size).run()
-    for style in ("lounge_hub", "typical", "bedrooms_upstairs"):
+    assert styles(app) == expected
+    for style in expected:
         pick(app.radio, "House style").set_value(style).run()
         assert not app.exception and "passes all" in app.success[0].value
 
@@ -77,15 +86,16 @@ def test_smaller_gap_lands_on_the_side_chosen(small_side):
         assert (gaps.left < gaps.right) == (small_side == "left"), category["id"]
 
 
-def test_narrow_plot_is_explained(app):
+def test_too_small_plot_is_explained(app):
+    own_size(app, 20.0, 45.0)
+    assert "No style fits this size yet" in app.warning[0].value and not app.success
+
+
+def test_changing_to_a_small_plot_moves_to_a_style_that_fits(app):
+    pick(app.radio, "House style").set_value("bedrooms_upstairs").run()
     own_size(app, 25.0, 50.0)
-    assert "does not fit" in app.warning[0].value and not app.success
-    assert any("No style fits this size yet" in m.value for m in app.markdown)
-
-
-def test_shallow_plot_is_pointed_to_the_styles_that_fit(app):
-    own_size(app, 30.0, 56.0)
-    assert any("These styles do fit: Bedroom downstairs" in m.value for m in app.markdown)
+    assert styles(app) == ["compact"] and "passes all" in app.success[0].value
+    assert any("do not suit this plot size: Lounge in the centre" in c.value for c in app.caption)
 
 
 def test_plot_outside_the_rules_is_explained(app):

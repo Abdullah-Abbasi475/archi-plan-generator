@@ -11,6 +11,7 @@ from engine.rules import RulesError, load_rules
 
 CDA = load_rules("cda_islamabad.json")
 HOUSES = [(style, n) for style, choices in BEDROOM_CHOICES.items() for n in choices]
+BIG_HOUSES = [h for h in HOUSES if h[0] != "compact"]
 PLOTS = [
     (30, 60, "terraced"), (35, 70, "terraced"), (33.5, 72.25, "terraced"), (40, 80, "terraced"),
     (49, 80, "terraced"), (40, 80, "semi_detached"), (45, 90, "semi_detached"), (50, 90, "detached"),
@@ -29,7 +30,7 @@ def design_problems(plan):
 
 
 @pytest.mark.parametrize("side_1", ["left", "right"])
-@pytest.mark.parametrize("style, bedrooms", HOUSES)
+@pytest.mark.parametrize("style, bedrooms", BIG_HOUSES)
 @pytest.mark.parametrize("width, depth, house_type", PLOTS)
 def test_generated_houses_pass_every_check(width, depth, house_type, bedrooms, style, side_1):
     plan = generate_house(width, depth, CDA, house_type, side_1, RoomList(bedrooms, style))
@@ -47,11 +48,11 @@ def test_every_plot_in_steps_is_either_good_or_clearly_refused(style, bedrooms):
                 except RulesError:
                     continue
                 except LayoutError as error:
-                    assert "needs at least" in str(error), (width, depth, house_type)
+                    assert "needs at least" in str(error) or "at most 30 ft wide" in str(error), (width, depth)
                     continue
                 built += 1
                 assert problems(plan, house_type) == [], (width, depth, house_type)
-    assert built > 100
+    assert built > (30 if style == "compact" else 100)
 
 
 def rooms_on(wanted, floor):
@@ -91,6 +92,35 @@ def test_lounge_hub_opens_onto_the_rooms_asked_for():
         if floor.level == "ground":
             assert {"Car porch", "TV lounge"} in links
             assert {"Car porch", guests} in links
+
+
+COMPACT = RoomList(3, "compact")
+
+
+@pytest.mark.parametrize("width, depth", [(25, 48.25), (25, 50), (25, 54), (27.5, 49), (25, 60), (28, 64), (30, 60)])
+def test_compact_house_fits_narrow_plots(width, depth):
+    assert problems(generate_house(width, depth, CDA, wanted=COMPACT)) == []
+
+
+def test_compact_house_connects_the_rooms():
+    plan = generate_house(25, 50, CDA, wanted=COMPACT)
+    expected = [
+        [("Car porch", "TV lounge"), ("TV lounge", "Drawing room"), ("TV lounge", "Guest toilet"),
+         ("TV lounge", "Bedroom 1"), ("Bedroom 1", "Bathroom 1"), ("Lobby", "Kitchen")],
+        [("TV lounge", "Dining room"), ("TV lounge", "Bedroom 2"), ("Bedroom 2", "Bathroom 2"),
+         ("TV lounge", "Bedroom 3"), ("Bedroom 3", "Bathroom 3"), ("Bedroom 3", "Dressing"), ("Lobby", "Pantry")],
+    ]
+    for floor, pairs in zip(plan.floors, expected):
+        links = {frozenset(r.name for r in _sides(o, floor, plan) if isinstance(r, Room))
+                 for o in floor.openings if o.kind != "window"}
+        assert {frozenset(p) for p in [*pairs, ("TV lounge", "Lobby"), ("Lobby", "Stairs")]} <= links
+
+
+def test_compact_house_is_refused_on_wide_and_tiny_plots():
+    with pytest.raises(LayoutError, match="at most 30 ft wide"):
+        generate_house(35, 70, CDA, wanted=COMPACT)
+    with pytest.raises(LayoutError, match="needs at least 25 x 38.25"):
+        generate_house(25, 45, CDA, wanted=COMPACT)
 
 
 def test_lounge_that_borrows_no_light_is_caught():

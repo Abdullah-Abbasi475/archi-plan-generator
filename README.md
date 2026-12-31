@@ -11,8 +11,9 @@ building rules of the plot's housing society or authority.
 - Phase 1, geometry core: done (plot polygon, setbacks, buildable envelope).
 - Phase 2, rules engine: working for houses in CDA sectors. It picks the right
   row of the rules for a plot and checks a plan, citing the clause for each rule.
-- Phase 3, room placement: working in three styles. It places a two-storey
-  family house on plots with at least 29.75 x 42.75 ft of buildable area (47 ft deep for `lounge_hub`), then
+- Phase 3, room placement: working in four styles. It places a two-storey
+  family house on plots with at least 29.75 x 42.75 ft of buildable area (47 ft deep for `lounge_hub`,
+  25 x 38.25 ft for `compact`), then
   checks it against the rules and for daylight, doors and stacked stairs.
 - Phase 4, web app: a first screen that runs on your own computer. It is not online yet.
 
@@ -51,7 +52,7 @@ python -m pytest              # runs the tests
 ```
 
 To try another house, change the plot size and `WANTED` at the top of
-`run_demo.py`. There are three styles:
+`run_demo.py`. There are four styles:
 
 - `lounge_hub`: the main door opens into a TV lounge that leads to the kitchen,
   dining and two bedrooms, on both floors. Always 4 bedrooms.
@@ -60,7 +61,10 @@ To try another house, change the plot size and `WANTED` at the top of
 - `bedrooms_upstairs`: every bedroom upstairs, 3 or 4. With 3, the extra room can be
   called anything (`spare_room="Prayer room"`).
 
-No style fits 25 ft wide plots yet.
+- `compact`: for narrow plots of about 5 marla, such as 25 x 50 ft. One bedroom
+  downstairs, two upstairs, a TV lounge on both floors. Always 3 bedrooms.
+
+No style fits plots under 25 ft wide, or 25 x 45 ft, yet.
 
 ## Structure
 

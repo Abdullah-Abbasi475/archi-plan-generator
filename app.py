@@ -16,13 +16,16 @@ from engine.plan import MUMTY
 from engine.rules import SQ_FT_PER_SQ_YD, RulesError, load_rules, matching_categories
 
 RULES_FILE = "cda_islamabad.json"
-SIZES = [(30, 60), (35, 70), (40, 80), (50, 90), (60, 90)]  # feet: width along the road, depth
+SIZES = [(25, 50), (30, 60), (35, 70), (40, 80), (50, 90), (60, 90)]  # feet: width along the road, depth
+FIRST_CHOICE = 1  # 30 x 60 ft
 OWN_SIZE = "My own size"
 
 STYLES = {
     "lounge_hub": ("Lounge in the centre", "The main door opens into the TV lounge. Every room leads off it, on both floors."),
     "typical": ("Bedroom downstairs", "One bedroom on the ground floor. TV lounge and dining upstairs."),
     "bedrooms_upstairs": ("All bedrooms upstairs", "Guests and family downstairs, every bedroom upstairs."),
+    "compact": ("Small plot house", "For narrow plots of about 5 marla. One bedroom downstairs, two upstairs, "
+                "and a TV lounge on both floors."),
 }
 HOUSE_TYPES = {
     "terraced": "Terraced: neighbours touch it on both sides",
@@ -54,7 +57,7 @@ def design(width: float, depth: float, house_type: str, side_1: str, wanted: Roo
 
 def ask_plot(rules: dict) -> tuple[float, float]:
     names = {f"{w} x {d} ft ({marlas(w, d, rules):.1f} marla)": (w, d) for w, d in SIZES}
-    choice = st.selectbox("Plot size", [*names, OWN_SIZE])
+    choice = st.selectbox("Plot size", [*names, OWN_SIZE], index=FIRST_CHOICE)
     if choice != OWN_SIZE:
         return names[choice]
     left, right = st.columns(2)
@@ -96,9 +99,13 @@ def ask_side(category: dict) -> str:
     return side_1_for(category, small_side)
 
 
-def ask_rooms() -> RoomList:
-    style = st.radio("House style", list(STYLES), format_func=lambda s: STYLES[s][0],
-                     captions=[text for _, text in STYLES.values()])
+def ask_rooms(fitting: list[str]) -> RoomList:
+    """Offer only the styles that fit this plot."""
+    style = st.radio("House style", fitting, format_func=lambda s: STYLES[s][0],
+                     captions=[STYLES[s][1] for s in fitting])
+    if len(fitting) < len(STYLES):
+        hidden = ", ".join(STYLES[s][0] for s in STYLES if s not in fitting)
+        st.caption(f"Not shown, because they do not suit this plot size: {hidden}.")
     choices = BEDROOM_CHOICES[style]
     if len(choices) == 1:
         bedrooms = choices[0]
@@ -113,12 +120,12 @@ def ask_rooms() -> RoomList:
 
 def styles_that_fit(width: float, depth: float, rules: dict, house_type: str, side_1: str) -> list[str]:
     fitting = []
-    for style, choices in BEDROOM_CHOICES.items():
+    for style in STYLES:
         try:
-            generate_house(width, depth, rules, house_type, side_1, RoomList(choices[0], style))
+            generate_house(width, depth, rules, house_type, side_1, RoomList(BEDROOM_CHOICES[style][0], style))
         except LayoutError:
             continue
-        fitting.append(STYLES[style][0])
+        fitting.append(style)
     return fitting
 
 
@@ -169,24 +176,23 @@ def main() -> None:
         if matches:
             category = ask_category(matches)
             side_1 = ask_side(category)
-            wanted = ask_rooms()
+            fitting = styles_that_fit(width, depth, rules, category["house_type"], side_1)
+            if fitting:
+                wanted = ask_rooms(fitting)
 
     with answer:
         if not matches:
             st.error(f"The {rules['authority']} table has no row for a {width:g} x {depth:g} ft plot, so the app "
                      "cannot say what is allowed there. Check the size, or ask the authority which rules apply.")
+        elif not fitting:
+            st.warning("No style fits this size yet. That is a limit of the app's designs, not a "
+                       f"{rules['authority']} ban on building there.")
         else:
             house_type = category["house_type"]
             title = f"{width:g} x {depth:g} ft plot ({marlas(width, depth, rules):.1f} marla), {wanted.bedrooms} bedrooms"
             try:
                 show_house(title, *design(width, depth, house_type, side_1, wanted, title))
-            except LayoutError as error:
-                st.warning(f"This style does not fit your plot yet. {error}.")
-                others = styles_that_fit(width, depth, rules, house_type, side_1)
-                st.write(f"These styles do fit: {', '.join(others)}." if others else
-                         "No style fits this size yet. That is a limit of the app's designs, not a "
-                         f"{rules['authority']} ban on building there.")
-            except RulesError as error:
+            except (LayoutError, RulesError) as error:
                 st.error(str(error))
 
     st.divider()
