@@ -4,6 +4,7 @@ Run it with: python -m streamlit run app.py
 Everything shown here is worked out by engine/. This file only asks, shows and explains.
 """
 
+import re
 from dataclasses import replace
 from io import BytesIO
 
@@ -11,9 +12,10 @@ import streamlit as st
 
 from engine.checker import Report, Result, check_plan, max_homes
 from engine.design_check import check_design
-from engine.drawing import draw_plan
+from engine.drawing import draw_plan, feet_inches
 from engine.layout import BEDROOM_CHOICES, STAIRS_CHOICES, LayoutError, RoomList, generate_house
-from engine.plan import MUMTY, Plan
+from engine.plan import MUMTY, Plan, Room
+from engine.room_sizes import Reach, add_change, open_walls, rooms_to_resize, wall_reach
 from engine.room_uses import bedroom_count, uses_for
 from engine.rules import SQ_FT_PER_SQ_YD, RulesError, load_rules, matching_categories
 
@@ -41,6 +43,9 @@ STAIRS = {
     "own_door": ("With their own outside door", "The stairs have a separate door from the car porch."),
 }
 
+WALLS = {"left": "Width, moving the left wall", "right": "Width, moving the right wall",
+         "front": "Length, moving the wall on the road side", "rear": "Length, moving the wall on the back side"}
+
 
 def marlas(width: float, depth: float, rules: dict) -> float:
     return width * depth / rules["area_units"]["marla_sq_ft"]
@@ -60,6 +65,14 @@ def design(width: float, depth: float, house_type: str, side_1: str, wanted: Roo
 
     floors = {f.level: picture(f.level) for f in plan.floors}
     return check_plan(plan, rules, house_type, side_1), check_design(plan), floors, picture()
+
+
+@st.cache_data(max_entries=500, show_spinner="Measuring how far the walls can move...")
+def reach(width: float, depth: float, house_type: str, side_1: str, wanted: RoomList,
+          level: str, room: str, side: str) -> Reach:
+    rules = load_rules(RULES_FILE)
+    before = generate_house(width, depth, rules, house_type, side_1, replace(wanted, sizes=(), uses=()))
+    return wall_reach(before, wanted.sizes, level, room, side, rules, house_type, side_1)
 
 
 def ask_plot(rules: dict) -> tuple[float, float]:
@@ -151,7 +164,7 @@ def ask_uses(plan: Plan, wanted: RoomList) -> RoomList:
     changes, level_shown = [], None
     with st.expander("Choose what each room is used for (optional)"):
         st.caption("Leave this alone for our general design, which suits most families. "
-                   "The walls stay where they are; only the use of a room changes.")
+                   "This changes only the use of a room, not its size.")
         roof_room = True
         if any(r.name == "Roof room" for f in plan.floors for r in f.rooms):
             roof_room = st.checkbox("Build a room with a washroom on the roof", True, key=f"{house}|roof")
@@ -166,6 +179,80 @@ def ask_uses(plan: Plan, wanted: RoomList) -> RoomList:
                 changes.append((level, room, use))
         st.button("Back to the general design", on_click=forget_room_choices)
     return replace(wanted, roof_room=roof_room, uses=tuple(changes))
+
+
+def set_sizes(house: str, sizes: tuple) -> None:
+    st.session_state[house] = sizes
+
+
+def move_wall(house: str, sizes: tuple, wall: tuple[str, str, str], slider: str) -> None:
+    set_sizes(house, add_change(sizes, (*wall, st.session_state[slider])))
+
+
+def size_text(room: Room) -> str:
+    return f"{feet_inches(room.rect.width)} x {feet_inches(room.rect.depth)}"
+
+
+def ask_sizes(width: float, depth: float, rules: dict, house_type: str, side_1: str, wanted: RoomList) -> RoomList:
+    """Let people move the inside walls of one room at a time."""
+    def build(wanted: RoomList) -> Plan:
+        return generate_house(width, depth, rules, house_type, side_1, wanted)
+
+    # Every house remembers its own walls, so a move never lands on a plan it was not made for.
+    house = f"sizes|{width}|{depth}|{house_type}|{side_1}|{replace(wanted, uses=(), sizes=())}"
+    sizes = st.session_state.get(house, ())
+    original, plain = build(wanted), build(replace(wanted, uses=()))
+    # The engine knows a room by its first name; people see the use they chose.
+    shown = {(f.level, a.name): b.name for f, g in zip(plain.floors, original.floors) for a, b in zip(f.rooms, g.rooms)}
+    wanted = replace(wanted, sizes=sizes)
+    current = build(replace(wanted, uses=()))
+    now = {(f.level, r.name): r for f in current.floors for r in f.rooms}
+
+    with st.expander("Make a room bigger or smaller (optional)"):
+        st.caption("The outside of the house stays the same, so when one room grows, the room behind the wall shrinks. "
+                   "Each slider stops where a building rule, a door or a window would no longer work.")
+        rooms = rooms_to_resize(plain)
+        level, room = st.selectbox("Room to change", rooms, key=f"{house}|room",
+                                   format_func=lambda r: f"{floor_name(r[0])}: {shown[r]}")
+
+        def rename(text: str) -> str:
+            names = sorted((n for f, n in shown if f == level), key=len, reverse=True)
+            return re.sub("|".join(map(re.escape, names)), lambda m: shown[level, m[0]], text)
+
+        st.markdown(f"**{shown[level, room]}** is now {size_text(now[level, room])} (width x length).")
+        stuck = []
+        # A move can line a wall up with the stairs, so ask the house as it stands now.
+        sides = open_walls(current, sizes, level, room)
+        if not sides:
+            st.caption("Its walls now line up with the stairs or the air well, so they must stay. Undo a change to free them.")
+        for side in sides:
+            wall = reach(width, depth, house_type, side_1, replace(wanted, uses=()), level, room, side)
+            across = ", ".join(shown[level, n] for n in wall.neighbours)
+            if len(wall.feet) == 1:
+                stuck.append(f"{side} wall (shared with {across}): {rename(wall.why_not_bigger)}")
+                continue
+            # The name changes with every move, so the slider starts again from the new size.
+            slider = f"{house}|{sizes}|{level}|{room}|{side}"
+            labels = dict(zip(wall.feet, map(feet_inches, wall.sizes)))
+            st.select_slider(f"{WALLS[side]} (shared with {across})", wall.feet, 0.0, format_func=labels.get, key=slider,
+                             on_change=move_wall, args=(house, sizes, (level, room, side), slider))
+            st.caption(f"Smallest {labels[wall.feet[0]]}: any less and {rename(wall.why_not_smaller)}.  \n"
+                       f"Biggest {labels[wall.feet[-1]]}: any more and {rename(wall.why_not_bigger)}.")
+        if stuck:
+            st.caption("No space to move:\n" + "\n".join(f"- {text}" for text in stuck))
+
+        before = {(f.level, r.name): r for f in plain.floors for r in f.rooms}
+        moved = [f"- {floor_name(k[0])}, {shown[k]}: {size_text(before[k])}, now {size_text(r)}"
+                 for k, r in now.items() if size_text(r) != size_text(before[k])]
+        if moved:
+            st.markdown("**Changed from the general design**\n" + "\n".join(moved))
+        undo, reset = st.columns(2)
+        undo.button("Undo last change", disabled=not sizes, on_click=set_sizes, args=(house, sizes[:-1]))
+        reset.button("Back to the general sizes", disabled=not sizes, on_click=set_sizes, args=(house, ()))
+        st.caption("Walls beside the stairs and the air well stay in place, because those must line up on every "
+                   "floor. After you move a wall, ask an engineer to check the beams: a wall upstairs may no "
+                   "longer stand on one below.")
+    return wanted
 
 
 def styles_that_fit(width: float, depth: float, rules: dict, house_type: str, side_1: str,
@@ -236,6 +323,7 @@ def main() -> None:
                 wanted = ask_rooms(fitting, homes)
                 plan = generate_house(width, depth, rules, category["house_type"], side_1, wanted)
                 wanted = ask_uses(plan, wanted)
+                wanted = ask_sizes(width, depth, rules, category["house_type"], side_1, wanted)
                 bedrooms = bedroom_count(generate_house(width, depth, rules, category["house_type"], side_1, wanted))
 
     with answer:

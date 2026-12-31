@@ -100,6 +100,7 @@ from dataclasses import dataclass
 
 from engine.geometry import buildable_envelope
 from engine.plan import Floor, Opening, Plan, Rect, Room
+from engine.room_sizes import Change, change_sizes
 from engine.room_uses import LayoutError, change_uses
 from engine.rules import find_category, get_setbacks, mumty_max_area
 
@@ -170,6 +171,9 @@ class RoomList:
     None takes the usual one from STAIRS_CHOICES.
 
     uses renames rooms: (level, name now, new use), as engine.room_uses allows.
+
+    sizes moves inside walls, in order: (level, room, side, feet outward), as
+    engine.room_sizes allows. It uses the names from before any change of use.
     """
 
     bedrooms: int = 3
@@ -179,6 +183,7 @@ class RoomList:
     stairs: str | None = None
     roof_room: bool = True
     uses: tuple[tuple[str, str, str], ...] = ()
+    sizes: tuple[Change, ...] = ()
 
     def __post_init__(self):
         if self.style not in STYLES:
@@ -327,6 +332,7 @@ def generate_house(plot_width: float, plot_depth: float, rules: dict, house_type
     porch = next(r.rect for r in floors[0].rooms if r.kind == "porch")
     plan = Plan(plot_width, plot_depth, floors, plinth=PLINTH, units=wanted.homes,
                 porch_area=porch.width * porch.depth)
+    plan = change_sizes(plan, wanted.sizes, rules, house_type, side_1)
     return change_uses(plan, wanted.uses)
 
 
