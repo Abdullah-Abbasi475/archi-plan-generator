@@ -9,7 +9,7 @@ from itertools import combinations
 
 from engine.geometry import buildable_envelope
 from engine.plan import Floor, Plan
-from engine.rules import find_category, get_setbacks, mumty_max_area
+from engine.rules import SQ_FT_PER_SQ_YD, find_category, get_setbacks, mumty_max_area
 
 TOLERANCE = 1e-6  # ignores tiny decimal rounding errors
 
@@ -71,7 +71,12 @@ def check_plan(plan: Plan, rules: dict, house_type: str | None = None, side_1: s
     at_most("Storeys", len(plan.storeys), category["max_storeys"], "storeys", clauses["storeys_clause"])
     at_most("Building height", plan.height, category["max_height_ft"], "ft", clauses["height_clause"])
     at_most("Plinth level", plan.plinth, category["max_plinth_ft"], "ft", clauses["plinth_clause"])
-    at_most("Housing units", plan.units, category["max_units"], "units", clauses["units_clause"])
+    two = rules["house_rules"].get("two_homes")
+    clause = clauses["units_clause"]
+    # Believe the drawing over the stated number, as for the porch.
+    at_most("Separate homes", max(plan.units, sum(map(_is_home, plan.storeys))),
+            max_homes(rules, category, plan.plot_width, plan.plot_depth), "homes",
+            f"{clause}; {two['clause']}" if two else clause)
     # Believe the drawing over the stated number if the drawn porch is bigger.
     drawn_porch = sum(r.rect.polygon.area for f in plan.floors for r in f.rooms if r.kind == "porch")
     at_most("Car porch", max(plan.porch_area, drawn_porch), category["max_porch_sq_ft"], "sq ft", clauses["porch_clause"])
@@ -99,6 +104,20 @@ def check_plan(plan: Plan, rules: dict, house_type: str | None = None, side_1: s
         results += _check_special_spaces(floor, rules["house_rules"], len(plan.storeys))
 
     return Report(rules["authority"], category["id"], rules["verified"], results, rules["not_checked"])
+
+
+def _is_home(floor: Floor) -> bool:
+    """A home in the CDA sense: at least two habitable rooms with a kitchen and a bath."""
+    kinds = [r.kind for r in floor.rooms]
+    return kinds.count("habitable") >= 2 and "kitchen" in kinds and "bathroom" in kinds
+
+
+def max_homes(rules: dict, category: dict, width: float, depth: float) -> int:
+    """How many separate homes this plot may hold."""
+    two = rules["house_rules"].get("two_homes")
+    if two and width * depth / SQ_FT_PER_SQ_YD < two["min_plot_sq_yd"]:
+        return min(1, category["max_units"])
+    return category["max_units"]
 
 
 def _check_rooms(floor: Floor, sizes: dict) -> list[Result]:

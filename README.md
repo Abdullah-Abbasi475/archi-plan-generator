@@ -65,6 +65,21 @@ To try another house, change the plot size and `WANTED` at the top of
   downstairs, two upstairs, a TV lounge on both floors, always 3 bedrooms. The stair
   tower holds a roof room with a washroom when its size limit allows (it does on 25 x 50 ft).
 
+### Letting people choose
+
+Without any choice, `RoomList` gives the general design. On top of a style, set:
+
+- `homes=2`: a family on each floor, each with its own kitchen and front door
+  (`compact` up to 33.5 ft wide, `typical` from 33.5 ft of buildable width). CDA allows
+  two homes only on plots of 488 sq yd or more that Schedule-I lists for two
+  (clause 4.1.6), so on smaller plots the checker reports a broken rule.
+- `stairs` (`compact` only): `inside`, `by_door` (beside the main door, so a
+  partition can split the house later) or `own_door` (a separate door from the porch).
+  They always stay inside the building: clause 2.12.3 does not allow the main
+  stairs in the setback.
+- `roof_room=False` (`compact` only): no room on the roof.
+- `uses`: rename rooms, such as `(("first", "Dining room", "Prayer room"),)`.
+
 No style fits plots under 25 ft wide, or 25 x 45 ft, yet.
 
 ## Structure
@@ -74,6 +89,7 @@ No style fits plots under 25 ft wide, or 25 x 45 ft, yet.
   - `geometry.py`, `rules.py`, `plan.py`: the plot, the rules, and what a plan is
   - `layout.py`: places the rooms
   - `checker.py`: checks a plan against the authority's rules
+  - `room_uses.py`: lets the family change what a room is used for
   - `design_check.py`: checks daylight, doors and stairs (good practice, not law)
   - `drawing.py`: saves the pictures
 - `rules/`: one JSON file per authority; no rule value is written in the code

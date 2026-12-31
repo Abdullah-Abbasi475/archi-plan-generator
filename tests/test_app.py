@@ -55,10 +55,41 @@ def test_every_listed_size_and_style_gives_a_passing_house(app, size, expected):
 def test_bedrooms_and_extra_room_are_asked_only_when_there_is_a_choice(app):
     assert not [r for r in app.radio if r.label == "Bedrooms"]
     pick(app.radio, "House style").set_value("bedrooms_upstairs").run()
-    pick(app.selectbox, "Use the extra room").select("Prayer room").run()
     pick(app.radio, "Bedrooms").set_value(4).run()
     assert not app.exception
-    assert not [s for s in app.selectbox if s.label.startswith("Use the extra room")]
+
+
+def test_rooms_can_be_changed_and_set_back(app):
+    pick(app.radio, "House style").set_value("bedrooms_upstairs").run()
+    pick(app.selectbox, "Study").select("Bedroom").run()
+    pick(app.selectbox, "Family lounge").select("Prayer room").run()
+    assert not app.exception and "passes all" in app.success[0].value
+    pick(app.button, "Back to the general design").click().run()
+    assert not app.exception
+    assert (pick(app.selectbox, "Study").value, pick(app.selectbox, "Family lounge").value) == ("Study", "Family lounge")
+
+
+def test_two_families_on_a_small_plot_are_shown_with_the_broken_rule(app):
+    pick(app.selectbox, "Plot size").select_index(0).run()
+    pick(app.radio, "Who will live here").set_value(2).run()
+    assert "allows only one home" in app.warning[0].value
+    assert "breaks 1 of" in app.error[0].value and "Separate homes" in app.error[0].value
+    pick(app.radio, "Stairs").set_value("by_door").run()
+    assert not app.exception and not app.success
+
+
+def test_two_families_on_a_big_plot_pass(app):
+    pick(app.selectbox, "Plot size").select_index(4).run()
+    pick(app.radio, "Who will live here").set_value(2).run()
+    assert styles(app) == ["typical"]
+    assert "passes all" in app.success[0].value and not app.warning
+
+
+def test_roof_room_can_be_left_out(app):
+    pick(app.selectbox, "Plot size").select_index(0).run()
+    pick(app.checkbox, "Build a room").uncheck().run()
+    assert not app.exception and "passes all" in app.success[0].value
+    assert not [s for s in app.selectbox if s.label == "Roof room"]
 
 
 def test_house_type_is_asked_when_two_fit(app):
