@@ -25,7 +25,7 @@ STYLES = {
     "typical": ("Bedroom downstairs", "One bedroom on the ground floor. TV lounge and dining upstairs."),
     "bedrooms_upstairs": ("All bedrooms upstairs", "Guests and family downstairs, every bedroom upstairs."),
     "compact": ("Small plot house", "For narrow plots of about 5 marla. One bedroom downstairs, two upstairs, "
-                "and a TV lounge on both floors."),
+                "and a room with a washroom on the roof where the rules allow it."),
 }
 HOUSE_TYPES = {
     "terraced": "Terraced: neighbours touch it on both sides",

@@ -42,18 +42,24 @@ opens into the TV lounge and everything else opens off it, on both floors:
 The style "compact" is the third template, for narrow plots of about 5 marla:
 
     ground floor                      first floor
-    +----+-----------+-------+        +----+-----------+--------+
-    |Bath| Bedroom 1 |Kitchen|        |Bath| Bedroom 3 |Dressing|  rear
-    +----+           |       |        +----+           +--------+
-    |    |           |       |        |    |           |Pantry  |
-    |Air +-------+---+-------+        |Air +-------+---+--------+
-    |well|       | Lobby     |        |well|       | Lobby      |
-    |    | TV    +-----------+        |    | TV    +------------+  middle
-    +----+ lounge| Stairs    |        +----+ lounge| Stairs     |
-    |WC  |       |           |        |Bath|       |            |
-    +----+--+----+-----------+        +----+--+----+------------+
-    | Porch | Drawing room   |        |Bedroom| Dining room     |  front
-    +-------+----------------+        +-------+-----------------+
+    +-------+-----------+----+        +--------+-----------+----+
+    |Kitchen| Bedroom 1 |Bath|        |Dressing| Bedroom 3 |Bath|  rear
+    |       |           +----+        +--------+           +----+
+    |       |           |    |        |Store   |           |    |
+    +-------+---+-------+Air |        +--------+--+--------+Air |
+    | Lobby     | TV    |well|        | Lobby     | TV     |well|
+    +-----------+ lounge|    |        +-----------+ lounge |    |  middle
+    | Stairs    |       +----+        | Stairs    |        +----+
+    |           |       |WC  |        |           |        |Bath|
+    |           +--+----+----+        |           |        |    |
+    |           |In| Drawing |        |           |        |    |
+    +-----------+--+ and     |        +-----------+-+------+----+
+    | Car porch    | dining  |        | Study       | Bedroom 2 |  front
+    +--------------+---------+        +-------------+-----------+
+
+"In" is the entrance: guests turn right into their own room, family goes ahead.
+Its stair tower also holds a room and a washroom on the roof, if the rules
+allow one that big.
 
 Terraced houses touch their neighbours, so no window is ever placed on a side
 wall. Rooms in the middle get daylight from the air well, open to the sky, and the
@@ -68,7 +74,7 @@ from dataclasses import dataclass
 
 from engine.geometry import buildable_envelope
 from engine.plan import Floor, Opening, Plan, Rect, Room
-from engine.rules import find_category, get_setbacks
+from engine.rules import find_category, get_setbacks, mumty_max_area
 
 # Design choices, in feet. These are ours, not legal limits; the checker does the law.
 WALL = 0.75            # 9 inch brick
@@ -82,10 +88,14 @@ HUB_KITCHEN_DEPTH, HUB_WELL_DEPTH, HUB_STAIRS_DEPTH = 7.75, 5.75, 7.75
 HUB_STAIRS_LENGTH = 14   # also the width of the kitchen and air well block
 HUB_MIN_FRONT, HUB_MAX_FRONT, HUB_REAR_EXTRA = 12, 15, 1
 COMPACT_MIN_WIDTH, COMPACT_MAX_WIDTH = 25, 30
-COMPACT_WELL_WIDTH, COMPACT_STAIRS_WIDTH = 5.75, 7.75   # the left and right columns
-COMPACT_STAIRS_DEPTH, COMPACT_LOBBY_DEPTH = 12, 4
-COMPACT_MIN_BAND = 10.75
-COMPACT_TOILET_DEPTH, COMPACT_BATH_DEPTH, COMPACT_PANTRY_DEPTH = 6.75, 9, 5.5
+COMPACT_STAIRS_WIDTH, COMPACT_WELL_WIDTH = 7.25, 5.75   # the left and right columns
+COMPACT_STAIRS_DEPTH, COMPACT_LOBBY_DEPTH = 11.75, 4
+COMPACT_MIN_BAND = 10.5
+COMPACT_GUEST_EXTRA = 4   # how much deeper the guest room is than the porch
+COMPACT_TOILET_DEPTH, COMPACT_WELL_DEPTH, COMPACT_STORE_DEPTH = 5.75, 10.75, 5
+COMPACT_MAX_BATH_DEPTH = 9
+ROOF_TOWER_WIDTH = 12.5   # outer walls included, when it holds a room
+ROOF_WASHROOM_DEPTH, ROOF_ROOM_DEPTH = 7.25, 10
 FLOOR_HEIGHT, CEILING_HEIGHT, MUMTY_HEIGHT = 11, 10, 9
 PLINTH = 2
 
@@ -115,8 +125,9 @@ class RoomList:
     with bathrooms beside each one, so always 4.
 
     "compact" is for narrow plots of about 5 marla: one bedroom downstairs,
-    two upstairs with a TV lounge and a dining room, so always 3. It has a
-    pantry upstairs instead of a store.
+    two upstairs with a TV lounge and a study, so always 3. Guests sit and
+    eat in one room downstairs with its own washroom. There is a room with a
+    washroom on the roof if the rules leave space.
     """
 
     bedrooms: int = 3
@@ -352,79 +363,100 @@ def _hub_house(block: Rect, category: dict, rules: dict, wanted: RoomList) -> li
 def _compact_house(block: Rect, category: dict, rules: dict, wanted: RoomList) -> list[Floor]:
     left, front, width, depth = _inside_walls(block)
     middle = COMPACT_STAIRS_DEPTH + COMPACT_LOBBY_DEPTH
-    # The narrowest legal porch, so its area limit decides how deep the front row may be.
-    porch_width = rules["house_rules"]["porch"]["min_width_ft"]
-    porch_x = porch_width + WALL
-    front_line = _quarter(min((depth - middle) / 2, category["max_porch_sq_ft"] / porch_width + WALL))
+    lounge_x = COMPACT_STAIRS_WIDTH
+    well_x = width - COMPACT_WELL_WIDTH
+    # The porch reaches past the stairs, just enough for a 3 ft main door into the lounge.
+    # Its area limit then decides how deep the front row may be.
+    porch_x = lounge_x + 3 + WALL
+    front_line = _quarter(min((depth - middle) / 2, category["max_porch_sq_ft"] / (porch_x - WALL) + WALL))
     depth = min(depth, front_line + middle + MAX_BAND)
-    block = Rect(block.x, block.y, block.width, depth + WALL)
     stairs_end = front_line + COMPACT_STAIRS_DEPTH
     rear_line = front_line + middle
-
-    well_x = COMPACT_WELL_WIDTH
-    stairs_x = width - COMPACT_STAIRS_WIDTH
-    kitchen_x = width - _quarter(max(6.25, width * 0.27))
-    toilet_line = front_line + COMPACT_TOILET_DEPTH
-    bath_front = depth - COMPACT_BATH_DEPTH
-    # Upstairs the dining room must keep a wide gap to the lounge, for daylight.
-    dining_x = min(_quarter(width / 2), stairs_x - WALL - 4)
+    kitchen_x = _quarter(max(6.25, width * 0.25))
+    guest_line = front_line + COMPACT_GUEST_EXTRA
+    toilet_line = guest_line + COMPACT_TOILET_DEPTH
+    bath_front = depth - min(COMPACT_MAX_BATH_DEPTH, depth - toilet_line - COMPACT_WELL_DEPTH)
+    # Upstairs the study keeps a wide gap to the lounge, for daylight.
+    study_x = max(_quarter(width / 2), lounge_x + 4 + WALL)
 
     floors = []
+    outline = Rect(block.x, block.y, block.width, depth + WALL)
     for level in ("ground", "first"):
         ground = level == "ground"
-        f = _FloorBuilder(level, block, FLOOR_HEIGHT, CEILING_HEIGHT, left, front)
-        guests = "Drawing room" if ground else "Dining room"
-        front_left = "Car porch" if ground else "Bedroom 2"
-        front_split = porch_x if ground else dining_x
+        f = _FloorBuilder(level, outline, FLOOR_HEIGHT, CEILING_HEIGHT, left, front)
+        front_left, front_right = ("Car porch", "Drawing and dining") if ground else ("Study", "Bedroom 2")
+        front_split = porch_x if ground else study_x
+        row_line = guest_line if ground else front_line  # where the lounge and washroom start
         toilet = "Guest toilet" if ground else "Bathroom 2"
         bed, bath = ("Bedroom 1", "Bathroom 1") if ground else ("Bedroom 3", "Bathroom 3")
 
         f.room(front_left, "porch" if ground else "habitable", 0, 0, front_split, front_line)
-        f.room(guests, "habitable", front_split, 0, width, front_line)
-        f.room(toilet, "bathroom", 0, front_line, well_x, toilet_line)
-        f.room("Air well", "air_well", 0, toilet_line, well_x, bath_front)
-        f.room(bath, "bathroom", 0, bath_front, well_x, depth)
-        f.room("TV lounge", "habitable", well_x, front_line, stairs_x, rear_line)
-        f.room("Stairs", "stairs", stairs_x, front_line, width, stairs_end)
-        f.room("Lobby", "other", stairs_x, stairs_end, width, rear_line)
-        f.room(bed, "habitable", well_x, rear_line, kitchen_x, depth)
+        f.room(front_right, "habitable", front_split, 0, width, row_line)
+        f.room("Stairs", "stairs", 0, front_line, lounge_x, stairs_end)
+        f.room("Lobby", "other", 0, stairs_end, lounge_x, rear_line)
+        f.room("TV lounge", "habitable", lounge_x, row_line, well_x, rear_line)
+        f.room(toilet, "bathroom", well_x, row_line, width, toilet_line)
+        f.room("Air well", "air_well", well_x, toilet_line, width, bath_front)
+        f.room(bath, "bathroom", well_x, bath_front, width, depth)
+        f.room(bed, "habitable", kitchen_x, rear_line, well_x, depth)
 
-        f.join("door", front_left, "TV lounge", 3)  # downstairs this is the main door
-        f.join("open", guests, "TV lounge")
         f.join("open", "TV lounge", "Lobby")
         f.join("open", "Stairs", "Lobby")
-        f.join("door", "TV lounge", bed, 3, at=0)
+        f.join("door", "TV lounge", bed, 3, at=1)
         f.join("door", bed, bath, 2.5)
+        f.join("door", front_right, toilet, 2.5)
         f.join("window", "TV lounge", "Air well", 5)
         f.join("window", toilet, "Air well", 2)
-        f.outer("window", guests, "front", 6)
+        f.outer("window", front_right, "front", 6)
         f.outer("window", bed, "rear", 6)
         f.outer("window", bath, "rear", 2)
         if ground:
-            f.join("door", "TV lounge", toilet, 2.5)
-            f.room("Kitchen", "kitchen", kitchen_x, rear_line, width, depth)
+            f.room("Entrance", "other", lounge_x, front_line, porch_x, guest_line)
+            f.join("door", front_left, "Entrance", 3)  # the main door
+            f.join("open", "Entrance", "TV lounge")
+            f.join("door", "Entrance", front_right, 3)
+            f.join("open", front_right, "TV lounge", 5)
+            f.join("door", "TV lounge", toilet, 2.5)  # so the family need not cross the drawing room
+            f.room("Kitchen", "kitchen", 0, rear_line, kitchen_x, depth)
             f.join("door", "Lobby", "Kitchen", 3)
-            f.outer("window", "Kitchen", "rear", 2.5, at=0)
-            f.outer("door", "Kitchen", "rear", 2.5, at=1)  # the way to the rear open space
+            f.outer("window", "Kitchen", "rear", 2.5, at=1)
+            f.outer("door", "Kitchen", "rear", 2.5, at=0)  # the way to the rear open space
         else:
-            pantry_line = rear_line + COMPACT_PANTRY_DEPTH
-            f.join("door", front_left, toilet, 2.5)
+            f.join("open", front_left, "TV lounge")
             f.outer("window", front_left, "front", 6)
-            f.room("Pantry", "other", kitchen_x, rear_line, width, pantry_line)
-            f.room("Dressing", "other", kitchen_x, pantry_line, width, depth)
-            f.join("door", "Lobby", "Pantry", 2.5)
+            f.join("door", "TV lounge", front_right, 3)
+            store_line = rear_line + COMPACT_STORE_DEPTH
+            f.room("Store", "other", 0, rear_line, kitchen_x, store_line)
+            f.room("Dressing", "other", 0, store_line, kitchen_x, depth)
+            f.join("door", "Lobby", "Store", 2.5)
             f.join("door", bed, "Dressing", 2.5)
-            f.outer("window", "Dressing", "rear", 3)
+            f.outer("window", "Dressing", "rear", 2)
         floors.append(f.build())
 
-    # Mumty: the stairs, and the lobby as a landing that opens onto the roof.
-    tower = Rect(left + stairs_x - WALL / 2, front + front_line - WALL / 2,
-                 COMPACT_STAIRS_WIDTH + WALL, middle + WALL)
-    m = _FloorBuilder("mumty", tower, MUMTY_HEIGHT, MUMTY_HEIGHT - 1, left, front)
-    m.room("Stairs", "stairs", stairs_x, front_line, width, stairs_end)
-    m.room("Roof landing", "other", stairs_x, stairs_end, width, rear_line)
+    tower_depth = mumty_max_area(category, block.width * block.depth) / ROOF_TOWER_WIDTH
+    has_room = tower_depth >= middle + ROOF_ROOM_DEPTH + WALL
+    tower_width = ROOF_TOWER_WIDTH if has_room else lounge_x + WALL
+    tower_end = rear_line + (ROOF_ROOM_DEPTH if has_room else 0)
+    m = _FloorBuilder("mumty", Rect(left - WALL / 2, front + front_line - WALL / 2, tower_width,
+                                    tower_end - front_line + WALL),
+                      MUMTY_HEIGHT + has_room, MUMTY_HEIGHT - 1 + has_room, left, front)
+    m.room("Stairs", "stairs", 0, front_line, lounge_x, stairs_end)
+    m.room("Roof landing", "other", 0, stairs_end, lounge_x, rear_line)
     m.join("open", "Stairs", "Roof landing")
-    m.outer("door", "Roof landing", "rear", 3)
+    if not has_room:
+        m.outer("door", "Roof landing", "rear", 3)
+        return floors + [m.build()]
+    side_x = tower_width - WALL
+    washroom_line = front_line + ROOF_WASHROOM_DEPTH
+    m.room("Roof washroom", "bathroom", lounge_x, front_line, side_x, washroom_line)
+    m.room("Roof lobby", "other", lounge_x, washroom_line, side_x, rear_line)
+    m.room("Roof room", "habitable", 0, rear_line, side_x, tower_end)
+    m.join("open", "Roof landing", "Roof lobby")
+    m.join("door", "Roof lobby", "Roof washroom", 2.5)
+    m.join("door", "Roof landing", "Roof room", 3)
+    m._add("door", False, side_x, washroom_line, rear_line, 3, 0.5)  # out to the open roof
+    m.outer("window", "Roof washroom", "front", 2)
+    m.outer("window", "Roof room", "rear", 5)
     return floors + [m.build()]
 
 

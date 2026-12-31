@@ -13,7 +13,7 @@ building rules of the plot's housing society or authority.
   row of the rules for a plot and checks a plan, citing the clause for each rule.
 - Phase 3, room placement: working in four styles. It places a two-storey
   family house on plots with at least 29.75 x 42.75 ft of buildable area (47 ft deep for `lounge_hub`,
-  25 x 38.25 ft for `compact`), then
+  25 x 37.5 ft for `compact`), then
   checks it against the rules and for daylight, doors and stacked stairs.
 - Phase 4, web app: a first screen that runs on your own computer. It is not online yet.
 
@@ -62,7 +62,8 @@ To try another house, change the plot size and `WANTED` at the top of
   called anything (`spare_room="Prayer room"`).
 
 - `compact`: for narrow plots of about 5 marla, such as 25 x 50 ft. One bedroom
-  downstairs, two upstairs, a TV lounge on both floors. Always 3 bedrooms.
+  downstairs, two upstairs, a TV lounge on both floors, always 3 bedrooms. The stair
+  tower holds a roof room with a washroom when its size limit allows (it does on 25 x 50 ft).
 
 No style fits plots under 25 ft wide, or 25 x 45 ft, yet.
 

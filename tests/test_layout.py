@@ -97,7 +97,7 @@ def test_lounge_hub_opens_onto_the_rooms_asked_for():
 COMPACT = RoomList(3, "compact")
 
 
-@pytest.mark.parametrize("width, depth", [(25, 48.25), (25, 50), (25, 54), (27.5, 49), (25, 60), (28, 64), (30, 60)])
+@pytest.mark.parametrize("width, depth", [(25, 47.5), (25, 48.25), (25, 50), (25, 54), (27.5, 49), (25, 60), (28, 64), (30, 60)])
 def test_compact_house_fits_narrow_plots(width, depth):
     assert problems(generate_house(width, depth, CDA, wanted=COMPACT)) == []
 
@@ -105,21 +105,33 @@ def test_compact_house_fits_narrow_plots(width, depth):
 def test_compact_house_connects_the_rooms():
     plan = generate_house(25, 50, CDA, wanted=COMPACT)
     expected = [
-        [("Car porch", "TV lounge"), ("TV lounge", "Drawing room"), ("TV lounge", "Guest toilet"),
-         ("TV lounge", "Bedroom 1"), ("Bedroom 1", "Bathroom 1"), ("Lobby", "Kitchen")],
-        [("TV lounge", "Dining room"), ("TV lounge", "Bedroom 2"), ("Bedroom 2", "Bathroom 2"),
-         ("TV lounge", "Bedroom 3"), ("Bedroom 3", "Bathroom 3"), ("Bedroom 3", "Dressing"), ("Lobby", "Pantry")],
+        [("Car porch", "Entrance"), ("Entrance", "TV lounge"), ("Entrance", "Drawing and dining"),
+         ("Drawing and dining", "Guest toilet"),
+         ("TV lounge", "Guest toilet"), ("TV lounge", "Bedroom 1"), ("Bedroom 1", "Bathroom 1"),
+         ("TV lounge", "Lobby"), ("Lobby", "Kitchen"), ("Lobby", "Stairs")],
+        [("TV lounge", "Study"), ("TV lounge", "Bedroom 2"), ("Bedroom 2", "Bathroom 2"),
+         ("TV lounge", "Bedroom 3"), ("Bedroom 3", "Bathroom 3"), ("Bedroom 3", "Dressing"),
+         ("TV lounge", "Lobby"), ("Lobby", "Stairs"), ("Lobby", "Store")],
+        [("Stairs", "Roof landing"), ("Roof landing", "Roof room"), ("Roof landing", "Roof lobby"),
+         ("Roof lobby", "Roof washroom")],
     ]
-    for floor, pairs in zip(plan.floors, expected):
+    for floor, pairs in zip(plan.floors, expected, strict=True):
         links = {frozenset(r.name for r in _sides(o, floor, plan) if isinstance(r, Room))
                  for o in floor.openings if o.kind != "window"}
-        assert {frozenset(p) for p in [*pairs, ("TV lounge", "Lobby"), ("Lobby", "Stairs")]} <= links
+        assert {frozenset(p) for p in pairs} <= links
+
+
+def test_roof_room_is_left_out_when_the_mumty_limit_is_too_small():
+    def roof(depth):
+        return [r.name for r in generate_house(25, depth, CDA, wanted=COMPACT).mumty.rooms]
+    assert "Roof room" in roof(50) and "Roof washroom" in roof(50)
+    assert roof(48.25) == ["Stairs", "Roof landing"]
 
 
 def test_compact_house_is_refused_on_wide_and_tiny_plots():
     with pytest.raises(LayoutError, match="at most 30 ft wide"):
         generate_house(35, 70, CDA, wanted=COMPACT)
-    with pytest.raises(LayoutError, match="needs at least 25 x 38.25"):
+    with pytest.raises(LayoutError, match="needs at least 25 x 37.5"):
         generate_house(25, 45, CDA, wanted=COMPACT)
 
 
