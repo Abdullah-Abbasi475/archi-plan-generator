@@ -109,9 +109,9 @@ def test_compact_house_connects_the_rooms():
          ("Drawing and dining", "Guest toilet"),
          ("TV lounge", "Guest toilet"), ("TV lounge", "Bedroom 1"), ("Bedroom 1", "Bathroom 1"),
          ("TV lounge", "Lobby"), ("Lobby", "Kitchen"), ("Lobby", "Stairs")],
-        [("TV lounge", "Study"), ("TV lounge", "Bedroom 2"), ("Bedroom 2", "Bathroom 2"),
-         ("TV lounge", "Bedroom 3"), ("Bedroom 3", "Bathroom 3"), ("Bedroom 3", "Dressing"),
-         ("TV lounge", "Lobby"), ("Lobby", "Stairs"), ("Lobby", "Store")],
+        [("TV lounge", "Dining room"), ("Dining room", "Bedroom 2"), ("Bedroom 2", "Bathroom 2"),
+         ("Dining room", "Bedroom 3"), ("Bedroom 3", "Bathroom 3"), ("Dining room", "Lobby"), ("Lobby", "Stairs"),
+         ("Lobby", "Wash area"), ("Wash area", "Dining washroom")],
         [("Stairs", "Roof landing"), ("Roof landing", "Roof room"), ("Roof landing", "Roof lobby"),
          ("Roof lobby", "Roof washroom")],
     ]
