@@ -79,6 +79,11 @@ Without any choice, `RoomList` gives the general design. On top of a style, set:
   stairs in the setback.
 - `roof_room=False` (`compact` only): no room on the roof.
 - `uses`: rename rooms, such as `(("first", "Dining room", "Prayer room"),)`.
+- `sizes`: move inside walls, in order, such as `(("ground", "Kitchen", "front", 2),)`
+  for a kitchen 2 ft longer towards the road. The rooms across the wall give the space.
+  Walls beside the stairs and air well stay, and a move that breaks a rule, darkens a
+  room or leaves no space for a door is refused with the reason. So in the styles
+  `typical` and `bedrooms_upstairs` the ground floor kitchen cannot change size on plots of 35 ft width or more.
 
 No style fits plots under 25 ft wide, or 25 x 45 ft, yet.
 
@@ -90,6 +95,7 @@ No style fits plots under 25 ft wide, or 25 x 45 ft, yet.
   - `layout.py`: places the rooms
   - `checker.py`: checks a plan against the authority's rules
   - `room_uses.py`: lets the family change what a room is used for
+  - `room_sizes.py`: lets the family move inside walls
   - `design_check.py`: checks daylight, doors and stairs (good practice, not law)
   - `drawing.py`: saves the pictures
 - `rules/`: one JSON file per authority; no rule value is written in the code

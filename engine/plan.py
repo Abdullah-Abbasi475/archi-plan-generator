@@ -1,6 +1,7 @@
 """The data that describes a finished plan: floors and the rooms on them."""
 
 from dataclasses import dataclass, field
+from functools import cached_property
 
 from shapely.geometry import Polygon, box
 
@@ -27,7 +28,7 @@ class Rect:
         if self.width <= 0 or self.depth <= 0:
             raise ValueError("width and depth must be positive")
 
-    @property
+    @cached_property   # a Rect never changes, and the checks ask for this thousands of times
     def polygon(self) -> Polygon:
         return box(self.x, self.y, self.x + self.width, self.y + self.depth)
 

@@ -132,3 +132,30 @@ def test_changing_to_a_small_plot_moves_to_a_style_that_fits(app):
 def test_plot_outside_the_rules_is_explained(app):
     own_size(app, 35.0, 80.0)
     assert "no row for a 35 x 80 ft plot" in app.error[0].value
+
+
+def test_a_room_can_be_resized_undone_and_reset(app):
+    pick(app.selectbox, "Room to change").select_index(3).run()   # the kitchen
+    assert "**Kitchen** is now 8'6\" x 7'" in [m.value for m in app.markdown][-2]
+    slider = pick(app.select_slider, "Length, moving the wall on the road side")
+    slider.set_value(2.0).run()
+    assert not app.exception and "passes all" in app.success[0].value
+    changed = app.markdown[-1].value if "Changed" in app.markdown[-1].value else app.markdown[-2].value
+    assert "Kitchen: 8'6\" x 7', now 8'6\" x 9'" in changed and "Drawing and dining: 18'9\" x 11'9\", now" in changed
+    assert pick(app.selectbox, "Room to change").value == ("ground", "Kitchen")
+    pick(app.select_slider, "Width").set_value(-0.5).run()
+    pick(app.button, "Undo last change").click().run()
+    assert any("Kitchen** is now 8'6\" x 9'" in m.value for m in app.markdown)
+    pick(app.button, "Back to the general sizes").click().run()
+    assert not app.exception and not any("Changed from" in m.value for m in app.markdown)
+
+
+def test_sizes_follow_new_uses_and_stay_with_their_house(app):
+    pick(app.selectbox, "Drawing and dining").select("Library").run()
+    pick(app.selectbox, "Room to change").select_index(3).run()
+    pick(app.select_slider, "Length").set_value(1.0).run()
+    assert not app.exception and any("Ground floor, Library: " in m.value for m in app.markdown)
+    pick(app.radio, "House style").set_value("typical").run()
+    assert not app.exception and not any("Changed from" in m.value for m in app.markdown)
+    pick(app.radio, "House style").set_value("lounge_hub").run()
+    assert not app.exception and any("Changed from" in m.value for m in app.markdown)
